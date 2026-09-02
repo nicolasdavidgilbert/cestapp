@@ -193,6 +193,17 @@ REVOKE ALL ON FUNCTION public.enforce_auth_rate_limit(
   text, text, text, text, integer, integer, integer, integer
 ) FROM PUBLIC;
 
+-- InsForge creates application-owned functions as project_admin while the
+-- protected schema remains owned by postgres. SECURITY DEFINER switches to
+-- the function owner, so that role needs the minimum direct privileges used
+-- by this function. project_admin bypasses RLS; anon/authenticated remain
+-- explicitly revoked from both the schema and tables above.
+GRANT USAGE ON SCHEMA app_security TO project_admin;
+GRANT SELECT ON TABLE app_security.auth_rate_limit_config TO project_admin;
+GRANT SELECT, INSERT, UPDATE, DELETE
+  ON TABLE app_security.auth_rate_limits
+  TO project_admin;
+
 GRANT EXECUTE ON FUNCTION public.enforce_auth_rate_limit(
   text, text, text, text, integer, integer, integer, integer
 ) TO anon, authenticated;
