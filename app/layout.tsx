@@ -18,9 +18,6 @@ export const metadata: Metadata = {
     title: "Cesta++",
     statusBarStyle: "default",
   },
-  icons: {
-    apple: [{ url: "/pwa-icon/180", sizes: "180x180", type: "image/png" }],
-  },
 };
 
 export const viewport: Viewport = {
