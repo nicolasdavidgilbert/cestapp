@@ -109,7 +109,7 @@ pnpm dev
 La app Next.js se empaqueta como app Android usando un contenedor nativo con WebView.
 
 Configuracion actual:
-- `capacitor.config.ts` apunta a `https://cestapp-kappa.vercel.app` (Vercel; el backend es Supabase en la nube)
+- `capacitor.config.ts` apunta a `https://cestapp.nicogilbert.es` (Vercel; el backend es Supabase en la nube)
 - La app movil carga la version publicada (no `output: 'export'`)
 
 Requisitos locales para compilar:
