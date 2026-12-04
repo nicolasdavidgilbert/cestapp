@@ -1,8 +1,9 @@
 # Migración InsForge → Supabase
 
 Estado (2026-12-04): **migración completada**. Base de datos migrada y verificada, app en
-`@supabase/supabase-js` (fusionada en `main`), web en Vercel (`https://cestapp-kappa.vercel.app`) y
-APK 1.1 apuntando a ella. InsForge no se ha modificado y queda como respaldo.
+`@supabase/supabase-js` (fusionada en `main`), web en Vercel (`https://cestapp.nicogilbert.es`),
+APK 1.2 apuntando a ella y correo de verificación por Resend. InsForge no se ha modificado y queda
+como respaldo.
 
 - Origen: InsForge `Cesta++` (eu-central).
 - Destino: Supabase `mjjtusjeueblmelsxdfd` (Postgres 17, vacío salvo el trigger `ensure_rls` de fábrica).
@@ -53,7 +54,8 @@ Además: 26 funciones propias, 8 triggers, 30 políticas RLS, 1 vista (`user_act
 - Conteo de filas por tabla idéntico en origen y destino.
 - Comparación fila a fila con la exportación (`EXCEPT ALL` en ambos sentidos), en lugar de checksums.
 - Asesores de seguridad y rendimiento de Supabase sin avisos nuevos.
-- Login real comprobado tras la fase 2: web (dev server) y APK 1.1 con Google contra producción.
+- Login real comprobado tras la fase 2: web (dev server), APK con Google contra producción y registro
+  con código por correo en producción.
 
 ## Configuración del dashboard de Supabase
 
@@ -123,18 +125,28 @@ dos sesiones en el servidor de desarrollo.
 ## Fase 3: despliegue
 
 - **Web:** Vercel, proyecto `cestapp` (Git → `main`, despliegue automático en cada push).
-  Dominio de producción `https://cestapp-kappa.vercel.app`; las URLs por despliegue
-  (`cestapp-<hash>-….vercel.app`) no admiten login porque no coinciden con `NEXT_PUBLIC_APP_URL`.
+  Dominio de producción `https://cestapp.nicogilbert.es` (CNAME en Strato hacia Vercel); también
+  responde `cestapp-kappa.vercel.app`, pero ahí y en las URLs por despliegue
+  (`cestapp-<hash>-….vercel.app`) el login devuelve 403 porque no coinciden con `NEXT_PUBLIC_APP_URL`.
   `NEXT_PUBLIC_APP_URL` es obligatoria también en el build (las rutas de auth la validan al cargar).
   Comprobado en producción: páginas, manifest e iconos 200; `/api/auth/refresh` sin sesión 401;
-  CSP con `connect-src` solo hacia `mjjtusjeueblmelsxdfd.supabase.co`; HSTS, `X-Frame-Options`,
-  `Referrer-Policy`, `Permissions-Policy`.
+  inicio de OAuth con `redirect_to` hacia `cestapp.nicogilbert.es`; CSP con `connect-src` solo hacia
+  `mjjtusjeueblmelsxdfd.supabase.co`; HSTS, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`.
 - **Iconos web:** favicon, `icon.svg`, `apple-icon.png` y los de la PWA salen del logo de
   `resources/cestapp-icon*.svg` (antes se generaba un «C+»).
-- **Android:** `capacitor.config.ts` apunta por defecto a `https://cestapp-kappa.vercel.app`.
-  APK release 1.1 (`versionCode` 2), firmada con la misma clave que la anterior (se instala encima).
+- **Android:** `capacitor.config.ts` apunta por defecto a `https://cestapp.nicogilbert.es`.
+  APK release 1.2 (`versionCode` 3), firmada con la misma clave que las anteriores (se instala encima).
   La APK no habla con la base de datos: carga la web de Vercel, que usa Supabase en la nube.
+  La 1.1 apuntaba a `cestapp-kappa.vercel.app` y ya no puede iniciar sesión.
   Login con Google en el móvil comprobado.
+- **Correo:** Resend con el dominio `cestapp.nicogilbert.es` (región EU), registros en Strato desde
+  `nicogilbert.es` → «Registros TXT y CNAME»: TXT `resend._domainkey.cestapp` (DKIM) y CNAME
+  `send.cestapp` y `rsend.cestapp`. SMTP en Supabase: `smtp.resend.com:465`, usuario `resend`,
+  remitente `no-reply@cestapp.nicogilbert.es`; la API key solo está en Supabase. Límite de envío de
+  Supabase subido a 30/h. Plantilla «Confirm signup» con `{{ .Token }}`.
+  - **Email OTP Length** debe ser 6 (venía en 8). La app acepta de 6 a 10 cifras desde `874de4a`.
+  - Registrarse con un correo que ya tiene cuenta no envía nada (`user_repeated_signup`): Supabase
+    responde igual a propósito para no revelar qué correos existen.
 
 ## Estado de producción
 
@@ -145,23 +157,23 @@ Hecho:
 - [x] Proveedor Google en Supabase (redirect URI de Google Cloud:
       `https://mjjtusjeueblmelsxdfd.supabase.co/auth/v1/callback`).
 - [x] Redirect URLs con `site.insforge.cestapp://oauth-callback` (comprobado con el login en Android).
-- [x] Vercel con las 4 variables y desplegado.
-- [x] APK 1.1 compilada e instalada en un móvil de prueba.
+- [x] Vercel con las 4 variables, dominio `cestapp.nicogilbert.es` y desplegado.
+- [x] APK 1.2 compilada e instalada en un móvil de prueba.
+- [x] SMTP con Resend, plantilla con código y registro por correo probado en producción
+      (la cuenta de prueba se borró después).
 
 Pendiente:
 
 - [ ] Comprobar en Supabase → Authentication → URL Configuration que la Site URL es
-      `https://cestapp-kappa.vercel.app` y que están `https://cestapp-kappa.vercel.app/api/auth/oauth/callback`
-      y `https://cestapp-kappa.vercel.app/sign-in`.
+      `https://cestapp.nicogilbert.es` y que están `https://cestapp.nicogilbert.es/api/auth/oauth/callback`
+      y `https://cestapp.nicogilbert.es/sign-in` (en los logs de auth aún aparecía la URL de Tailscale).
 - [ ] Probar en producción el login con contraseña (web y APK) y el login con Google en la web.
-- [ ] SMTP propio y plantilla «Confirm signup» con `{{ .Token }}`. Sin esto, los registros nuevos
-      reciben un enlace en vez del código de 6 dígitos que pide la app. Las cuentas migradas no
-      se ven afectadas.
 - [ ] Confirmar que «Allow public access» está desactivado en Realtime settings.
-- [ ] Avisar a los usuarios: actualizar a la APK 1.1 e iniciar sesión una vez (mismas credenciales;
+- [ ] Avisar a los usuarios: actualizar a la APK 1.2 e iniciar sesión una vez (mismas credenciales;
       las sesiones de InsForge dejan de valer).
 - [ ] Tras unos días sin incidencias: borrar `../cesta-migration-backup/.supabase-db-url` (contiene la
       contraseña de la base de datos), valorar rotar esa contraseña y decidir qué hacer con InsForge
       (`cestapp.insforge.site`) y con la copia local.
 - [ ] Opcional: quitar `@insforge/cli` de las dependencias de desarrollo y las variables
-      `NEXT_PUBLIC_INSFORGE_*` de `.env.local`; corregir los avisos heredados del asesor de Supabase.
+      `NEXT_PUBLIC_INSFORGE_*` de `.env.local`; redirigir `cestapp-kappa.vercel.app` al dominio propio;
+      borrar la cuenta «Prueba1» si no se usa; corregir los avisos heredados del asesor de Supabase.
