@@ -77,6 +77,12 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   allowedDevOrigins: ['saturno', 'saturno.taile4db48.ts.net'],
+  experimental: {
+    // Vercel restores .next/cache between deploys. With the Turbopack build
+    // cache (default since 16.3) the Tailwind CSS was reused and missed classes
+    // added in later commits, so production rendered unstyled elements.
+    turbopackFileSystemCacheForBuild: false,
+  },
   headers() {
     return [
       {
