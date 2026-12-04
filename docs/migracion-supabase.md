@@ -161,14 +161,16 @@ Hecho:
 - [x] APK 1.2 compilada e instalada en un móvil de prueba.
 - [x] `cestapp-kappa.vercel.app` redirige con 308 a `cestapp.nicogilbert.es`.
 - [x] README y `cesta++.md` actualizados a Supabase, Vercel y el dominio propio.
+- [x] Site URL `https://cestapp.nicogilbert.es` y Redirect URLs comprobadas (2026-12-04) con
+      redirecciones de `/auth/v1/verify`: permitidas `cestapp.nicogilbert.es` (`/sign-in` y
+      `/api/auth/oauth/callback`), las mismas de `saturno.taile4db48.ts.net:8443` (desarrollo) y
+      `site.insforge.cestapp://oauth-callback`; rechazadas `cestapp.insforge.site`, `cestapp-kappa`
+      y dominios ajenos.
 - [x] SMTP con Resend, plantilla con código y registro por correo probado en producción
       (la cuenta de prueba se borró después).
 
 Pendiente:
 
-- [ ] Comprobar en Supabase → Authentication → URL Configuration que la Site URL es
-      `https://cestapp.nicogilbert.es` y que están `https://cestapp.nicogilbert.es/api/auth/oauth/callback`
-      y `https://cestapp.nicogilbert.es/sign-in` (en los logs de auth aún aparecía la URL de Tailscale).
 - [ ] Probar en producción el login con contraseña (web y APK) y el login con Google en la web.
 - [ ] Confirmar que «Allow public access» está desactivado en Realtime settings.
 - [ ] Avisar a los usuarios: actualizar a la APK 1.2 e iniciar sesión una vez (mismas credenciales;
