@@ -1,0 +1,920 @@
+'use client'
+import { useState, useCallback } from 'react'
+import { useRouter, useParams } from 'next/navigation'
+import Link from 'next/link'
+import { useListRealtime } from '@/src/features/dashboard/hooks/useListRealtime'
+import { useListDerivedState } from '@/src/features/dashboard/hooks/useListDerivedState'
+import { useListItemMutations } from '@/src/features/dashboard/hooks/useListItemMutations'
+import { useListResources } from '@/src/features/dashboard/hooks/useListResources'
+import { PrimaryButton, TextInput } from '@/src/components/atoms/FormControls'
+import { UserAvatar } from '@/src/components/atoms/UserAvatar'
+import { AddProductModal } from '@/src/features/dashboard/components/list/AddProductModal'
+import { FloatingActionButton } from '@/src/components/atoms/FloatingActionButton'
+import { CheckedListItemRow, PendingListItemRow } from '@/src/features/dashboard/components/list/ListItemRow'
+import { Toast } from '@/src/components/atoms/Toast'
+import { ProtectedPageLoader } from '@/src/components/atoms/AsyncPageState'
+import { useProtectedUser } from '@/src/hooks/useProtectedUser'
+import { useTimedValue } from '@/src/hooks/useTimedValue'
+import type { CreatedListProduct, DashboardTab, DashboardTabDefinition, InviteExpiryOption, InviteLink, ListChangedRealtimePayload, ListItem, RealtimeEventPayload, ShareByEmailResult, ShoppingList, ShoppingListShare } from '@/src/features/dashboard/types'
+import type { ProductSummary } from '@/src/types/product'
+import { getListChannel } from '@/src/features/dashboard/services/realtimeService'
+import { createOptimisticId, parseOptionalPrice } from '@/src/utils/productValues'
+import { firstRpcRow } from '@/src/utils/rpc'
+import { createInviteLinkRecord, createProductForList, deleteListShare, deleteShoppingList, fetchListItemByProduct, fetchListProductSummary, formatInviteStatus, getInviteExpiryDate, inviteExpiryOptions, publishListRealtimeEvent, publishUserListsRealtimeEvent, revokeInviteLinkRecord, shareListWithEmail, updateShoppingListName } from '@/src/features/dashboard/services/listDetailService'
+
+
+export default function ListDetailPage() {
+  const router = useRouter()
+  const params = useParams()
+  const listId = params.id as string
+  const { user, loading: authLoading } = useProtectedUser()
+  const {
+    canManageMembers,
+    error,
+    inviteLinks,
+    items,
+    list,
+    listNameDraft,
+    loading,
+    loadingInviteLinks,
+    members,
+    products,
+    loadData,
+    loadInviteLinks,
+    loadMembers,
+    setError,
+    setItems,
+    setList,
+    setListNameDraft,
+    setProducts,
+  } = useListResources({ listId, userId: user?.id })
+  const [showAddProduct, setShowAddProduct] = useState(false)
+  const [newProduct, setNewProduct] = useState({ title: '', description: '', price: '' })
+  const [creatingProduct, setCreatingProduct] = useState(false)
+  const [activeTab, setActiveTab] = useState<DashboardTab>('products')
+  const [savingListName, setSavingListName] = useState(false)
+  const [shareEmail, setShareEmail] = useState('')
+  const [sharingEmail, setSharingEmail] = useState(false)
+  const [productSearch, setProductSearch] = useState('')
+  const [quickProductPrice, setQuickProductPrice] = useState('')
+  const { value: successMessage, show: showSuccess } = useTimedValue('', 1800)
+  const [inviteExpiry, setInviteExpiry] = useState<InviteExpiryOption>('7d')
+  const [generatingInviteLink, setGeneratingInviteLink] = useState(false)
+  const [revokingInviteId, setRevokingInviteId] = useState<string | null>(null)
+  const { value: copiedLinkToken, show: showCopiedLink } = useTimedValue<string | null>(null, 1600)
+  const [removingMemberId, setRemovingMemberId] = useState<string | null>(null)
+
+  const listChannel = getListChannel(listId)
+
+  const publishListEvent = useCallback(
+    async (eventName: string, payload: RealtimeEventPayload) => {
+      if (!user) return
+      await publishListRealtimeEvent(listChannel, eventName, {
+        ...payload,
+        list_id: listId,
+        user_id: user.id,
+        timestamp: new Date().toISOString(),
+      })
+    },
+    [listChannel, listId, user]
+  )
+
+  const publishUserListsEvent = useCallback(
+    async (targetUserId: string, action: string) => {
+      if (!targetUserId) return
+      await publishUserListsRealtimeEvent(targetUserId, listId, action, user?.id)
+    },
+    [listId, user?.id]
+  )
+
+  const {
+    addExistingProduct,
+    removeCheckedItems,
+    removeItem,
+    removingCheckedItems,
+    toggleChecked,
+    updateQuantity,
+    updatingItems,
+  } = useListItemMutations({
+    listId,
+    items,
+    products,
+    setItems,
+    setError,
+    setProductSearch,
+    setShowAddProduct,
+    publishListEvent,
+    showSuccess,
+  })
+
+  const applyRealtimeListChange = useCallback(
+    (payload: ListChangedRealtimePayload) => {
+      switch (payload.action) {
+        case 'item_added':
+        case 'product_created': {
+          if (!payload.item) {
+            void loadData()
+            return
+          }
+
+          const incomingItem = {
+            ...payload.item,
+            product: payload.product ?? payload.item.product,
+          }
+
+          setItems((current) => {
+            const existingById = current.some((item) => item.id === incomingItem.id)
+            if (existingById) {
+              return current.map((item) => (item.id === incomingItem.id ? incomingItem : item))
+            }
+
+            const existingByProduct = current.some((item) => item.product_id === incomingItem.product_id)
+            if (existingByProduct) {
+              return current.map((item) =>
+                item.product_id === incomingItem.product_id
+                  ? { ...item, quantity: incomingItem.quantity, checked: incomingItem.checked }
+                  : item
+              )
+            }
+
+            return [incomingItem, ...current]
+          })
+
+          if (payload.product) {
+            setProducts((current) => {
+              const exists = current.some((product) => product.id === payload.product!.id)
+              return exists
+                ? current.map((product) => (product.id === payload.product!.id ? payload.product! : product))
+                : [payload.product!, ...current]
+            })
+          }
+          return
+        }
+
+        case 'item_checked': {
+          if (!payload.item_id || typeof payload.checked !== 'boolean') {
+            void loadData()
+            return
+          }
+
+          setItems((current) =>
+            current.map((item) => (item.id === payload.item_id ? { ...item, checked: payload.checked! } : item))
+          )
+          return
+        }
+
+        case 'item_quantity': {
+          if (!payload.item_id || typeof payload.quantity !== 'number') {
+            void loadData()
+            return
+          }
+
+          setItems((current) =>
+            current.map((item) => (item.id === payload.item_id ? { ...item, quantity: payload.quantity! } : item))
+          )
+          return
+        }
+
+        case 'item_removed': {
+          if (!payload.item_id) {
+            void loadData()
+            return
+          }
+
+          setItems((current) => current.filter((item) => item.id !== payload.item_id))
+          return
+        }
+
+        default:
+          void loadData()
+      }
+    },
+    [loadData, setItems, setProducts]
+  )
+
+  const handleMembersRealtimeChange = useCallback(() => {
+    void loadMembers()
+    void loadData()
+  }, [loadData, loadMembers])
+
+  const handleInviteLinksRealtimeChange = useCallback(() => {
+    void loadInviteLinks()
+  }, [loadInviteLinks])
+
+  function buildInviteUrl(token: string) {
+    if (typeof window === 'undefined') return `/invite/${token}`
+    return `${window.location.origin}/invite/${token}`
+  }
+
+  async function addMemberByEmail() {
+    if (!canManageMembers || !user) return
+    const targetEmail = shareEmail.trim().toLowerCase()
+    if (!targetEmail) return
+    if (targetEmail === user.email.toLowerCase()) {
+      setError('No necesitas compartir la lista contigo mismo.')
+      return
+    }
+
+    setSharingEmail(true)
+    setError('')
+
+    const { data, error } = await shareListWithEmail(listId, targetEmail)
+
+    if (error) {
+      setError(error.message)
+      setSharingEmail(false)
+      return
+    }
+
+    const shareResult = firstRpcRow<ShareByEmailResult>(data)
+    if (!shareResult) {
+      setError('No se pudo compartir la lista con ese email.')
+      setSharingEmail(false)
+      return
+    }
+
+    if (shareResult.already_shared) {
+      setError('Ese usuario ya tiene acceso a la lista.')
+      setSharingEmail(false)
+      return
+    }
+
+    setShareEmail('')
+    showSuccess('Acceso compartido')
+    await loadMembers()
+    await publishListEvent('members_changed', {
+      action: 'added_by_email',
+      target_user_id: shareResult.shared_user_id,
+      target_email: shareResult.shared_email,
+    })
+    await publishUserListsEvent(shareResult.shared_user_id, 'shared')
+    await publishUserListsEvent(user.id, 'shared')
+    setSharingEmail(false)
+  }
+
+  async function createInviteLink() {
+    if (!canManageMembers || !user) return
+
+    setGeneratingInviteLink(true)
+    setError('')
+    const { data, error } = await createInviteLinkRecord(listId, user.id, getInviteExpiryDate(inviteExpiry))
+
+    if (error) {
+      setError(error.message)
+      setGeneratingInviteLink(false)
+      return
+    }
+
+    if (data) {
+      await loadInviteLinks()
+      await publishListEvent('invite_links_changed', { action: 'created', invite_id: data.id })
+      await publishUserListsEvent(user.id, 'updated')
+      showSuccess('Enlace creado')
+    }
+    setGeneratingInviteLink(false)
+  }
+
+  async function revokeInviteLink(invite: InviteLink) {
+    if (!canManageMembers || !user) return
+
+    setRevokingInviteId(invite.id)
+    setError('')
+    const { error } = await revokeInviteLinkRecord(invite.id)
+
+    if (error) {
+      setError(error.message)
+      setRevokingInviteId(null)
+      return
+    }
+
+    await loadInviteLinks()
+    await publishListEvent('invite_links_changed', { action: 'revoked', invite_id: invite.id })
+    showSuccess('Enlace revocado')
+    setRevokingInviteId(null)
+  }
+
+  async function copyInviteLink(token: string) {
+    const inviteUrl = buildInviteUrl(token)
+    try {
+      await navigator.clipboard.writeText(inviteUrl)
+      showCopiedLink(token)
+      showSuccess('Enlace copiado')
+    } catch {
+      setError('No se pudo copiar el enlace.')
+    }
+  }
+
+  async function updateListName() {
+    if (!canManageMembers || !list) return
+    const nextName = listNameDraft.trim()
+    if (!nextName) return
+    if (nextName === list.name) return
+
+    setSavingListName(true)
+    setError('')
+    const { data, error } = await updateShoppingListName(list.id, nextName)
+
+    if (error) {
+      setError(error.message)
+      setSavingListName(false)
+      return
+    }
+
+    if (data) {
+      const updatedList = data as ShoppingList
+      setList(updatedList)
+      setListNameDraft(updatedList.name)
+      await publishListEvent('list_changed', { action: 'list_renamed', list_name: nextName })
+      await publishUserListsEvent(user!.id, 'updated')
+      await Promise.all(members.map((member) => publishUserListsEvent(member.user_id, 'updated')))
+    }
+
+    setSavingListName(false)
+  }
+
+  async function removeMember(member: ShoppingListShare) {
+    if (!canManageMembers) return
+    const memberLabel = member.shared_email || member.user_id
+    if (!window.confirm(`Quitar acceso a ${memberLabel}?`)) return
+
+    setRemovingMemberId(member.id)
+    setError('')
+    const { error } = await deleteListShare(member.id)
+
+    if (error) {
+      setError(error.message)
+      setRemovingMemberId(null)
+      return
+    }
+
+    await loadMembers()
+    await publishListEvent('members_changed', { action: 'removed', target_user_id: member.user_id })
+    await publishUserListsEvent(member.user_id, 'unshared')
+    await publishUserListsEvent(user!.id, 'shared')
+    showSuccess('Acceso retirado')
+    setRemovingMemberId(null)
+  }
+
+  async function createProductWithValues(titleInput: string, descriptionInput: string, priceInput: string) {
+    const title = titleInput.trim()
+    if (!title) return
+
+    const description = descriptionInput.trim() || null
+    const price = parseOptionalPrice(priceInput)
+    if (price === undefined) {
+      setError('Introduce un precio válido.')
+      return
+    }
+    const optimisticProductId = createOptimisticId('optimistic-product')
+    const optimisticItemId = createOptimisticId('optimistic-item')
+    const optimisticProduct: ProductSummary = {
+      id: optimisticProductId,
+      title,
+      current_price: price,
+    }
+    const optimisticItem: ListItem = {
+      id: optimisticItemId,
+      list_id: listId,
+      product_id: optimisticProductId,
+      quantity: 1,
+      checked: false,
+      product: optimisticProduct,
+    }
+
+    setCreatingProduct(true)
+    setError('')
+    setItems((current) => [optimisticItem, ...current])
+    setProducts((current) => [optimisticProduct, ...current])
+    setNewProduct({ title: '', description: '', price: '' })
+    setQuickProductPrice('')
+    setProductSearch('')
+    setShowAddProduct(false)
+    showSuccess('Producto añadido')
+
+    const { data, error } = await createProductForList(listId, title, description, price)
+
+    if (error) {
+      setItems((current) => current.filter((item) => item.id !== optimisticItemId))
+      setProducts((current) => current.filter((product) => product.id !== optimisticProductId))
+      setError(error.message)
+      setCreatingProduct(false)
+      return
+    }
+
+    const created = firstRpcRow<CreatedListProduct>(data)
+    if (!created) {
+      setItems((current) => current.filter((item) => item.id !== optimisticItemId))
+      setProducts((current) => current.filter((product) => product.id !== optimisticProductId))
+      setError('No se pudo crear el producto.')
+      setCreatingProduct(false)
+      return
+    }
+
+    const [productRes, itemRes] = await Promise.all([
+      fetchListProductSummary(created.created_id),
+      fetchListItemByProduct(listId, created.created_id),
+    ])
+
+    const nextProduct: ProductSummary =
+      !productRes.error && productRes.data
+        ? (productRes.data as ProductSummary)
+        : {
+            id: created.created_id,
+            title: created.title,
+            current_price: created.current_price,
+          }
+
+    setProducts((current) =>
+      current.map((product) => (product.id === optimisticProductId ? nextProduct : product))
+    )
+
+    const syncedProductItem = !itemRes.error && itemRes.data
+      ? ({ ...(itemRes.data as ListItem), product: nextProduct } as ListItem)
+      : null
+
+    if (syncedProductItem) {
+      const nextItem = itemRes.data as ListItem
+      setItems((current) =>
+        current.map((item) =>
+          item.id === optimisticItemId
+            ? {
+                ...nextItem,
+                product: nextProduct,
+              }
+            : item
+        )
+      )
+    } else {
+      await loadData()
+    }
+
+    await publishListEvent('list_changed', {
+      action: 'product_created',
+      item: syncedProductItem,
+      product: nextProduct,
+      product_id: created.created_id,
+    })
+    await publishUserListsEvent(user!.id, 'updated')
+    const memberIds = members.map((member) => member.user_id)
+    await Promise.all(memberIds.map((memberId) => publishUserListsEvent(memberId, 'updated')))
+    setCreatingProduct(false)
+  }
+
+  async function createAndAddProduct(e: React.FormEvent) {
+    e.preventDefault()
+    await createProductWithValues(newProduct.title, newProduct.description, newProduct.price)
+  }
+
+  async function createMissingProduct(e: React.FormEvent) {
+    e.preventDefault()
+    await createProductWithValues(productSearch, '', quickProductPrice)
+  }
+
+  async function deleteList() {
+    if (!confirm('¿Eliminar esta lista?')) return
+    setError('')
+
+    const memberIds = members.map((member) => member.user_id)
+    const { error } = await deleteShoppingList(listId)
+    if (error) {
+      setError(error.message)
+      return
+    }
+
+    await Promise.all(memberIds.map((memberId) => publishUserListsEvent(memberId, 'deleted')))
+    await publishUserListsEvent(user!.id, 'deleted')
+    router.push('/dashboard')
+  }
+
+  const {
+    uncheckedItems,
+    checkedItems,
+    checkedTotal,
+    total,
+    remainingTotal,
+    progress,
+    filteredProducts,
+    suggestedProducts,
+  } = useListDerivedState({ items, products, productSearch })
+
+  useListRealtime({
+    canManageMembers,
+    listId,
+    onInviteLinksChanged: handleInviteLinksRealtimeChange,
+    onListChanged: applyRealtimeListChange,
+    onMembersChanged: handleMembersRealtimeChange,
+    userId: user?.id ?? '',
+  })
+
+  if (authLoading || !user) {
+    return <ProtectedPageLoader label="Sincronizando lista" />
+  }
+
+  return (
+    <main className="min-h-screen w-full px-4 sm:px-6 py-10 pb-40">
+      <div className="mx-auto w-full max-w-4xl space-y-6">
+        <header className="space-y-4">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+            <div className="min-w-0 space-y-3">
+              <Link
+                href="/dashboard"
+                className="group inline-flex items-center gap-2 rounded-full border border-border bg-muted/20 px-4 py-1.5 text-[10px] font-bold uppercase tracking-widest text-muted-foreground transition-all hover:bg-muted/40 hover:text-foreground"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor" className="w-3 h-3 transition-transform group-hover:-translate-x-1">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
+                </svg>
+                Volver al Panel
+              </Link>
+              <div className="space-y-2">
+                <div className="space-y-0.5">
+                  <h1 className="truncate text-2xl font-bold tracking-tight text-foreground sm:text-3xl bg-clip-text text-transparent bg-gradient-to-br from-foreground via-foreground/90 to-foreground/60">
+                    {list?.name || 'Cargando...'}
+                  </h1>
+                  <p className="text-xs text-muted-foreground font-medium tracking-tight sm:text-sm">Gestiona productos, cantidades y presupuesto.</p>
+                </div>
+                <div className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap">
+                  <div className="rounded-2xl border border-border bg-muted/20 px-2 py-2 backdrop-blur-sm sm:min-w-[130px] sm:px-3">
+                    <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-muted-foreground">Total</p>
+                    <p className="text-sm font-black text-foreground sm:text-base">{total.toFixed(2)} <span className="text-[9px] font-bold text-secondary sm:text-[10px]">EUR</span></p>
+                  </div>
+                  <div className="rounded-2xl border border-border bg-muted/20 px-2 py-2 backdrop-blur-sm sm:min-w-[130px] sm:px-3">
+                    <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-muted-foreground">Pendiente</p>
+                    <p className="text-sm font-black text-foreground sm:text-base">{remainingTotal.toFixed(2)} <span className="text-[9px] font-bold text-secondary sm:text-[10px]">EUR</span></p>
+                  </div>
+                  <div className="rounded-2xl border border-secondary/30 bg-secondary/10 px-2 py-2 backdrop-blur-sm sm:hidden">
+                    <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-secondary/80">En carrito</p>
+                    <p className="text-sm font-black text-foreground">{checkedTotal.toFixed(2)} <span className="text-[9px] font-bold text-secondary">EUR</span></p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex w-full flex-col gap-3 sm:w-auto sm:min-w-[250px]">
+              <div className="relative hidden overflow-hidden rounded-2xl border border-secondary/20 bg-secondary/5 p-4 backdrop-blur-md sm:block">
+                <div className="absolute inset-0 bg-gradient-to-br from-secondary/10 to-transparent opacity-50" />
+                <div className="relative space-y-1">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-secondary/80">En carrito</p>
+                  <p className="text-2xl font-black text-foreground">{checkedTotal.toFixed(2)} <span className="text-xs font-bold text-secondary">EUR</span></p>
+                  <div className="mt-2 w-full h-1 bg-muted/20 rounded-full overflow-hidden">
+                    <div 
+                      className="h-full bg-gradient-to-r from-secondary to-secondary/80 transition-all duration-700 ease-out"
+                      style={{ width: `${progress}%` }}
+                    />
+                  </div>
+                </div>
+              </div>
+              {activeTab === 'products' && (
+                <div className="hidden sm:block">
+                  <button
+                    onClick={() => setShowAddProduct(true)}
+                    className="group relative flex w-full items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-br from-secondary to-secondary/80 px-4 py-3 text-xs font-bold uppercase tracking-widest text-secondary-foreground shadow-lg shadow-secondary/20 transition-all hover:scale-[1.01] active:scale-[0.98]"
+                  >
+                    <span className="absolute inset-0 bg-foreground/10 opacity-0 transition-opacity group-hover:opacity-100" />
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor" className="relative w-4 h-4 mr-2">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+                    </svg>
+                    <span className="relative">Añadir Producto</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="flex w-full items-center gap-1 rounded-2xl border border-border bg-muted/20 p-1.5 backdrop-blur-md overflow-x-auto sm:overflow-x-visible">
+            {([
+              { id: 'products', label: 'Productos', icon: <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M20.25 7.5l-.625 10.632a2.25 2.25 0 01-2.247 2.118H6.622a2.25 2.25 0 01-2.247-2.118L3.75 7.5m6 4.125l2.25 2.25m0 0l2.25-2.25M12 13.875V7.5M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125z" /></svg> },
+              { id: 'settings', label: 'Gestión', icon: <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z" /></svg> },
+              { id: 'stats', label: 'Estadísticas', icon: <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M10.5 6a7.5 7.5 0 107.5 7.5h-7.5V6z" /><path strokeLinecap="round" strokeLinejoin="round" d="M13.5 10.5H21A7.5 7.5 0 0013.5 3v7.5z" /></svg> },
+            ] as DashboardTabDefinition[]).map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                className={`flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-3 py-2.5 text-[10px] sm:text-xs font-bold uppercase tracking-widest transition-all ${
+                  activeTab === tab.id
+                    ? 'bg-gradient-to-br from-secondary to-secondary/80 text-secondary-foreground shadow-lg shadow-secondary/20'
+                    : 'text-muted-foreground hover:text-foreground hover:bg-muted/40'
+                }`}
+              >
+                {tab.icon}
+                <span className="hidden min-[400px]:inline">{tab.label}</span>
+                <span className="min-[400px]:hidden">{tab.id === 'products' ? 'Prods' : tab.id === 'settings' ? 'Gest' : 'Est'}</span>
+              </button>
+            ))}
+          </div>
+        </header>
+
+        {error && (
+          <div className="rounded-2xl border border-destructive/20 bg-destructive/10 px-6 py-4 text-sm font-medium text-destructive backdrop-blur-md">
+            {error}
+          </div>
+        )}
+
+        {loading ? (
+          <div className="grid gap-4 py-10">
+            {[1, 2, 3, 4].map((i) => (
+              <div key={i} className="h-20 animate-pulse rounded-2xl border border-border bg-muted/20" />
+            ))}
+          </div>
+        ) : activeTab === 'products' ? (
+          <div className="space-y-8">
+            {uncheckedItems.length === 0 && checkedItems.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-20 text-center space-y-6">
+                <div className="h-24 w-24 flex items-center justify-center rounded-[2rem] bg-muted/20 text-muted-foreground ring-1 ring-border/20">
+                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1} stroke="currentColor" className="w-12 h-12">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 3h1.386c.51 0 .955.343 1.087.835l.383 1.437M7.5 14.25a3 3 0 00-3 3h15.75m-12.75-3h11.218c1.121-2.3 2.1-4.684 2.924-7.138a60.114 60.114 0 00-16.536-1.84M7.5 14.25L5.106 5.272M6 20.25a.75.75 0 11-1.5 0 .75.75 0 011.5 0zm12.75 0a.75.75 0 11-1.5 0 .75.75 0 011.5 0z" />
+                  </svg>
+                </div>
+                <div className="space-y-2">
+                  <h2 className="text-xl font-bold text-foreground tracking-tight">Tu lista está vacía</h2>
+                  <p className="text-muted-foreground text-sm max-w-xs mx-auto">Añade productos de tu catálogo o crea nuevos para empezar a comprar.</p>
+                </div>
+                <div className="flex flex-col items-center gap-3">
+                  <button
+                    onClick={() => setShowAddProduct(true)}
+                    className="group relative inline-flex items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-br from-secondary to-secondary/80 px-8 py-4 text-base font-bold text-secondary-foreground shadow-xl shadow-secondary/20 transition-all hover:scale-[1.02] active:scale-95"
+                  >
+                    <span className="absolute inset-0 bg-foreground/10 opacity-0 transition-opacity group-hover:opacity-100" />
+                    Añadir mi primer producto
+                  </button>
+                  {suggestedProducts.length > 0 && (
+                    <div className="flex flex-wrap justify-center gap-2">
+                      {suggestedProducts.map((product) => (
+                        <button
+                          key={product.id}
+                          onClick={() => void addExistingProduct(product.id)}
+                          className="rounded-full border border-border bg-muted/20 px-3 py-1.5 text-[10px] font-bold text-muted-foreground transition-all hover:bg-muted/40 hover:text-foreground"
+                        >
+                          {product.title}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <section className="space-y-6">
+                {uncheckedItems.length > 0 && (
+                  <div className="space-y-3">
+                    <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-secondary ml-1">Por comprar</p>
+                    <div className="space-y-3">
+                      {uncheckedItems.map((item) => (
+                        <PendingListItemRow
+                          key={item.id}
+                          item={item}
+                          updating={updatingItems.has(item.id)}
+                          onToggleChecked={(nextItem) => void toggleChecked(nextItem)}
+                          onUpdateQuantity={(nextItem, delta) => void updateQuantity(nextItem, delta)}
+                          onRemove={(itemId) => void removeItem(itemId)}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {checkedItems.length > 0 && (
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-primary/70 ml-1">En el carrito</p>
+                      <button
+                        type="button"
+                        onClick={() => void removeCheckedItems()}
+                        disabled={removingCheckedItems}
+                        className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-destructive/20 bg-destructive/10 px-3 text-[10px] font-bold uppercase tracking-widest text-destructive transition-all hover:bg-destructive hover:text-destructive-foreground disabled:cursor-wait disabled:opacity-50"
+                      >
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="h-3.5 w-3.5">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
+                        </svg>
+                        {removingCheckedItems ? 'Eliminando' : 'Vaciar'}
+                      </button>
+                    </div>
+                    <div className="space-y-3">
+                      {checkedItems.map((item) => (
+                        <CheckedListItemRow
+                          key={item.id}
+                          item={item}
+                          updating={updatingItems.has(item.id)}
+                          onToggleChecked={(nextItem) => void toggleChecked(nextItem)}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </section>
+            )}
+            
+          </div>
+        ) : activeTab === 'settings' ? (
+          <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
+            <section className="rounded-3xl sm:rounded-[2.5rem] border border-border bg-muted/20 p-6 sm:p-10 backdrop-blur-md space-y-10">
+              <div className="space-y-8">
+                <div className="space-y-4">
+                  <span className="text-[10px] font-bold uppercase tracking-[0.3em] text-secondary">General</span>
+                  <div className="space-y-2">
+                    <label className="text-xs font-bold text-muted-foreground ml-1">Nombre de la lista</label>
+                    <div className="flex flex-col gap-3 sm:flex-row">
+                      <TextInput
+                        type="text"
+                        value={listNameDraft}
+                        onChange={(e) => setListNameDraft(e.target.value)}
+                        disabled={!canManageMembers}
+                        placeholder="Nombre de la lista"
+                      />
+                      {canManageMembers && (
+                        <PrimaryButton
+                          type="button"
+                          onClick={() => void updateListName()}
+                          disabled={savingListName || !listNameDraft.trim()}
+                          tone="foreground"
+                          className="shrink-0 px-8 py-3 text-sm"
+                        >
+                          {savingListName ? 'Guardando...' : 'Actualizar'}
+                        </PrimaryButton>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-4 pt-4 border-t border-border">
+                  <span className="text-[10px] font-bold uppercase tracking-[0.3em] text-secondary">Compartir con Email</span>
+                  {!canManageMembers ? (
+                    <p className="rounded-2xl bg-secondary/10 p-4 text-xs font-medium text-secondary ring-1 ring-secondary/20">
+                      Solo el propietario puede gestionar los accesos compartidos.
+                    </p>
+                  ) : (
+                    <div className="space-y-4">
+                      <div className="flex flex-col gap-3 sm:flex-row">
+                        <TextInput
+                          type="email"
+                          value={shareEmail}
+                          onChange={(e) => setShareEmail(e.target.value)}
+                          placeholder="email@ejemplo.com"
+                        />
+                        <PrimaryButton
+                          type="button"
+                          onClick={() => void addMemberByEmail()}
+                          disabled={sharingEmail || !shareEmail.trim()}
+                          className="shrink-0 px-8 py-3 text-sm"
+                        >
+                          {sharingEmail ? 'Compartiendo...' : 'Compartir'}
+                        </PrimaryButton>
+                      </div>
+                      
+                      {members.length > 0 && (
+                        <div className="space-y-2">
+                          <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground ml-1">Miembros actuales</p>
+                          <div className="grid gap-2">
+                            {members.map((member) => (
+                              <div key={member.id} className="flex items-center justify-between rounded-xl bg-muted/20 p-3 ring-1 ring-border/20">
+                                <div className="flex items-center gap-3 min-w-0 mr-2">
+                                  <UserAvatar
+                                    email={member.shared_email || member.user_id}
+                                    avatarUrl={member.avatar_url}
+                                    size={36}
+                                    className="rounded-xl shrink-0 ring-2 ring-border/10"
+                                  />
+                                  <div className="min-w-0">
+                                    <span className="block truncate text-sm font-medium text-muted-foreground">{member.shared_email || member.user_id}</span>
+                                    <span className="text-[10px] font-bold uppercase tracking-widest text-secondary/70">Editor</span>
+                                  </div>
+                                </div>
+                                <button
+                                  onClick={() => removeMember(member)}
+                                  disabled={removingMemberId === member.id}
+                                  className="text-xs font-bold text-destructive hover:text-destructive/80 p-2 shrink-0"
+                                >
+                                  {removingMemberId === member.id ? '...' : 'Quitar'}
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-4 pt-4 border-t border-border">
+                  <span className="text-[10px] font-bold uppercase tracking-[0.3em] text-secondary">Enlaces de Invitación</span>
+                  {canManageMembers && (
+                    <div className="space-y-4">
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                        <p className="text-xs text-muted-foreground max-w-[240px]">Envía un enlace rápido por WhatsApp o Telegram.</p>
+                        <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto">
+                          <select
+                            value={inviteExpiry}
+                            onChange={(e) => setInviteExpiry(e.target.value as InviteExpiryOption)}
+                            className="min-w-0 flex-1 rounded-xl border border-border bg-background px-3 py-2 text-xs font-bold text-foreground outline-none transition-all hover:bg-muted/40 dark:bg-muted dark:text-foreground sm:flex-none"
+                          >
+                            {inviteExpiryOptions.map((option) => (
+                              <option key={option.value} value={option.value}>
+                                {option.label}
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            onClick={() => void createInviteLink()}
+                            disabled={generatingInviteLink}
+                            className="flex flex-1 items-center justify-center rounded-xl bg-muted/20 px-4 py-2 text-xs font-bold text-foreground ring-1 ring-border/40 transition-all hover:bg-muted/40 disabled:opacity-50 sm:flex-none"
+                          >
+                            {generatingInviteLink ? 'Generando...' : 'Nuevo Enlace'}
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="grid gap-3">
+                        {loadingInviteLinks ? (
+                          <div className="h-20 animate-pulse rounded-2xl bg-muted/20" />
+                        ) : inviteLinks.length === 0 ? (
+                          <p className="text-center py-6 text-xs text-muted-foreground font-medium italic">No hay enlaces activos en este momento.</p>
+                        ) : (
+                          inviteLinks.map((invite) => (
+                            <div key={invite.id} className="flex flex-col gap-3 rounded-2xl bg-muted/40 p-4 ring-1 ring-border/20">
+                              <div className="space-y-1">
+                                <p className="truncate text-xs font-medium text-muted-foreground tracking-tight">{buildInviteUrl(invite.token)}</p>
+                                <p className={`text-[10px] font-bold uppercase tracking-widest ${formatInviteStatus(invite) === 'Expirado' ? 'text-destructive' : 'text-secondary'}`}>
+                                  {formatInviteStatus(invite)}
+                                </p>
+                              </div>
+                              <div className="flex gap-2">
+                                <button
+                                  onClick={() => void copyInviteLink(invite.token)}
+                                  className={`flex-1 flex items-center justify-center rounded-xl py-2.5 text-[10px] font-bold uppercase transition-all ${
+                                    copiedLinkToken === invite.token ? 'bg-primary/20 text-primary' : 'bg-muted/20 text-muted-foreground hover:bg-muted/40'
+                                  }`}
+                                >
+                                  {copiedLinkToken === invite.token ? 'Enlace Copiado' : 'Copiar URL'}
+                                </button>
+                                <button
+                                  onClick={() => revokeInviteLink(invite)}
+                                  disabled={revokingInviteId === invite.id}
+                                  className="flex-1 flex items-center justify-center rounded-xl bg-destructive/10 py-2.5 text-[10px] font-bold uppercase text-destructive hover:bg-destructive/20 transition-all"
+                                >
+                                  Revocar
+                                </button>
+                              </div>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {canManageMembers && (
+                <div className="pt-10 space-y-4">
+                  <span className="text-[10px] font-bold uppercase tracking-[0.3em] text-destructive/80">Zona de Riesgo</span>
+                  <button
+                    onClick={() => void deleteList()}
+                    className="flex w-full items-center justify-center rounded-2xl border border-destructive/20 bg-destructive/5 py-4 text-sm font-bold text-destructive transition-all hover:bg-destructive hover:text-destructive-foreground"
+                  >
+                    Eliminar Lista Permanentemente
+                  </button>
+                </div>
+              )}
+            </section>
+          </div>
+        ) : (
+          <div className="flex flex-col items-center justify-center py-20 text-center space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
+             <div className="h-24 w-24 flex items-center justify-center rounded-[2rem] bg-accent/60 text-accent-foreground ring-1 ring-accent/40">
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1} stroke="currentColor" className="w-12 h-12">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 6a7.5 7.5 0 107.5 7.5h-7.5V6z" />
+                <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 10.5H21A7.5 7.5 0 0013.5 3v7.5z" />
+              </svg>
+            </div>
+            <div className="space-y-2">
+              <h2 className="text-xl font-bold text-foreground tracking-tight">Estamos preparando tus datos</h2>
+              <p className="text-muted-foreground text-sm max-w-xs mx-auto">Pronto podrás visualizar informes detallados sobre tus hábitos de compra y ahorro.</p>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <Toast message={successMessage} />
+
+      <FloatingActionButton
+        visible={!showAddProduct}
+        ariaLabel="Añadir producto"
+        onClick={() => setShowAddProduct(true)}
+      />
+
+      <AddProductModal
+        open={showAddProduct}
+        products={products}
+        filteredProducts={filteredProducts}
+        items={items}
+        productSearch={productSearch}
+        setProductSearch={setProductSearch}
+        quickProductPrice={quickProductPrice}
+        setQuickProductPrice={setQuickProductPrice}
+        newProduct={newProduct}
+        setNewProduct={setNewProduct}
+        creatingProduct={creatingProduct}
+        onClose={() => setShowAddProduct(false)}
+        onAddExistingProduct={(productId) => void addExistingProduct(productId)}
+        onCreateMissingProduct={createMissingProduct}
+        onCreateAndAddProduct={createAndAddProduct}
+      />
+    </main>
+  )
+}
