@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import { SiteHeader } from '@/src/components/organisms/SiteHeader'
 import {
   MIN_ANDROID_VERSION,
   androidReleases,
@@ -72,22 +72,9 @@ export default function DownloadsPage() {
 
   return (
     <div className="relative min-h-screen text-foreground">
-      <header className="border-b border-border bg-background/80 backdrop-blur-xl">
-        <div className="mx-auto flex h-20 w-full max-w-4xl items-center justify-between px-4 sm:px-6">
-          <Link href="/" className="flex items-center gap-3">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/icon.svg" alt="" width={40} height={40} className="size-10" />
-            <span className="text-xl font-bold tracking-tight">
-              Cesta<span className="text-primary">++</span>
-            </span>
-          </Link>
-          <Link href="/sign-in" className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">
-            Abrir la web
-          </Link>
-        </div>
-      </header>
+      <SiteHeader />
 
-      <main className="mx-auto w-full max-w-4xl space-y-12 px-4 py-12 sm:px-6">
+      <main className="mx-auto w-full max-w-7xl space-y-12 px-4 pt-32 pb-24 sm:px-6">
         <section className="space-y-3">
           <h1 className="text-4xl font-bold tracking-tight sm:text-5xl">Descargas y versiones</h1>
           <p className="max-w-2xl text-muted-foreground">

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { SiteHeader } from '@/src/components/organisms/SiteHeader'
 import { MeshBackground } from '@/src/features/auth/components/MeshBackground'
 import { ShoppingListPreview } from '@/src/features/auth/components/ShoppingListPreview'
 import type { CapacitorWindow, IOSStandaloneNavigator } from '@/src/features/auth/types'
@@ -88,39 +89,7 @@ export default function HomePage() {
       <MeshBackground />
       
       {/* Header / Nav */}
-      <header className="fixed top-0 z-50 w-full border-b border-border bg-background/80 backdrop-blur-xl">
-        <div className="mx-auto flex h-20 w-full max-w-7xl items-center justify-between px-4 sm:px-6">
-          <Link href="/" className="flex items-center gap-3 group">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-linear-to-br from-secondary to-secondary/80 text-xl font-bold text-secondary-foreground shadow-lg shadow-secondary/20 ring-1 ring-border/20">
-              C+
-            </div>
-            <span className="text-xl font-bold tracking-tight text-foreground group-hover:text-secondary transition-colors">
-              Cesta<span className="text-secondary">++</span>
-            </span>
-          </Link>
-          
-          <div className="flex items-center gap-4">
-            <Link
-              href="/descargas"
-              className="hidden text-sm font-medium text-muted-foreground transition-colors hover:text-foreground sm:inline"
-            >
-              App Android
-            </Link>
-            <Link 
-              href="/sign-in" 
-              className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors px-4 py-2"
-            >
-              Iniciar sesión
-            </Link>
-            <Link 
-              href="/sign-up" 
-              className="hidden sm:inline-flex items-center justify-center rounded-xl bg-muted/40 px-5 py-2.5 text-sm font-bold text-foreground ring-1 ring-border/10 transition-all hover:bg-muted/80 active:scale-95"
-            >
-              Empezar gratis
-            </Link>
-          </div>
-        </div>
-      </header>
+      <SiteHeader />
 
       <main className="mx-auto w-full max-w-7xl px-4 sm:px-6 pt-32 pb-24">
         {/* Hero Section */}
