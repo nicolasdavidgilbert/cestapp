@@ -34,19 +34,20 @@ export function useSupabaseRealtimeChannel({
     if (!channel || !eventKey) return
 
     let cancelled = false
+    let attempt = 0
     let subscription: ReturnType<typeof supabase.channel> | null = null
+    let timer: number | undefined
 
-    // React Strict Mode mounts, cleans up, and mounts effects again in development.
-    // Deferring acquisition lets that probe cancel before it produces network traffic.
-    const subscribeTimeout = window.setTimeout(() => {
+    const subscribe = () => {
       if (cancelled) return
 
-      subscription = supabase.channel(channel, {
+      const current = supabase.channel(channel, {
         config: { private: true, broadcast: { self: false } },
       })
+      subscription = current
 
       for (const eventName of eventKey.split('|')) {
-        subscription.on('broadcast', { event: eventName }, (message) => {
+        current.on('broadcast', { event: eventName }, (message) => {
           const payload = (message.payload ?? {}) as Record<string, unknown>
           const handler = handlersRef.current[eventName] as
             | ((payload: RealtimePayload & Record<string, unknown>) => void)
@@ -55,15 +56,35 @@ export function useSupabaseRealtimeChannel({
         })
       }
 
-      subscription.subscribe((status, error) => {
-        if (cancelled || status === 'SUBSCRIBED' || status === 'CLOSED') return
-        console.error(logPrefix + ' Failed to subscribe to ' + channel + ':', status, error?.message ?? '')
+      current.subscribe((status, error) => {
+        if (cancelled || subscription !== current) return
+        if (status === 'SUBSCRIBED') {
+          attempt = 0
+          return
+        }
+        if (status !== 'CHANNEL_ERROR' && status !== 'TIMED_OUT') return
+
+        // Transient failures (for example Realtime still creating its daily
+        // partitions) must not leave the screen without live updates.
+        const delay = Math.min(30_000, 1_000 * 2 ** attempt)
+        attempt += 1
+        console.warn(
+          logPrefix + ' Realtime ' + status + ' on ' + channel + ', retrying in ' + delay / 1000 + 's:',
+          error?.message ?? '',
+        )
+        subscription = null
+        void supabase.removeChannel(current)
+        timer = window.setTimeout(subscribe, delay)
       })
-    }, 0)
+    }
+
+    // React Strict Mode mounts, cleans up, and mounts effects again in development.
+    // Deferring acquisition lets that probe cancel before it produces network traffic.
+    timer = window.setTimeout(subscribe, 0)
 
     return () => {
       cancelled = true
-      window.clearTimeout(subscribeTimeout)
+      window.clearTimeout(timer)
       if (subscription) void supabase.removeChannel(subscription)
     }
   }, [channel, eventKey, logPrefix, supabase])
