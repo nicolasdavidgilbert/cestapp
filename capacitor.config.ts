@@ -1,6 +1,6 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
-const serverUrl = process.env.CAPACITOR_SERVER_URL?.trim() || 'https://cestapp.insforge.site';
+const serverUrl = process.env.CAPACITOR_SERVER_URL?.trim() || 'https://cestapp-kappa.vercel.app';
 
 const config: CapacitorConfig = {
   appId: 'site.insforge.cestapp',
