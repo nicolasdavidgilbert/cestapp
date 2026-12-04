@@ -43,8 +43,8 @@ export function parseVerifyEmailInput(body: Record<string, unknown>): ParsedInpu
 }> {
   const email = textField(body, 'email', true)
   const code = textField(body, 'code', true)
-  return !email || email.length > 320 || !/^\d{6}$/.test(code)
-    ? { ok: false, error: 'Correo y código de seis cifras son obligatorios.' }
+  return !email || email.length > 320 || !/^\d{6,10}$/.test(code)
+    ? { ok: false, error: 'Correo y código de verificación (6 a 10 cifras) son obligatorios.' }
     : { ok: true, value: { email, code } }
 }
 

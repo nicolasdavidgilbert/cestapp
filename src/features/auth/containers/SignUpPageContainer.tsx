@@ -11,6 +11,10 @@ import { PremiumInput } from '@/src/features/auth/components/PremiumInput'
 import { ShoppingListPreview } from '@/src/features/auth/components/ShoppingListPreview'
 import { sanitizeRedirectPath } from '@/src/features/auth/services/redirectService'
 
+// Supabase lets the email OTP length be configured between 6 and 10 digits.
+const MIN_CODE_LENGTH = 6
+const MAX_CODE_LENGTH = 10
+
 const onboardingHighlights = [
   { title: 'Registro rápido', description: 'Empieza en menos de 1 minuto desde móvil.' },
   { title: 'Listas compartidas', description: 'Coordina compras con familia y pareja en tiempo real.' },
@@ -77,7 +81,7 @@ export default function SignUpPage() {
         <span className="inline-flex rounded-full bg-secondary/10 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-secondary ring-1 ring-secondary/20">
           Experiencia de compra
         </span>
-        <h2 className="text-4xl font-bold leading-[1.1] text-foreground bg-clip-text text-transparent bg-gradient-to-br from-foreground via-foreground/90 to-foreground/60">
+        <h2 className="text-4xl font-bold leading-[1.1] text-foreground bg-clip-text text-transparent bg-linear-to-br from-foreground via-foreground/90 to-foreground/60">
           Organiza tu hogar <br />
           en segundos.
         </h2>
@@ -169,9 +173,11 @@ export default function SignUpPage() {
               <input
                 type="text"
                 value={code}
-                onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                className="w-full tracking-[1em] text-center font-mono text-3xl font-bold rounded-2xl border border-border bg-muted/20 px-4 py-5 text-foreground outline-none transition-all placeholder:text-muted-foreground/30 focus:border-secondary focus:bg-muted/40 focus:ring-4 focus:ring-secondary/10"
-                maxLength={6}
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, MAX_CODE_LENGTH))}
+                className={`w-full ${code.length > MIN_CODE_LENGTH ? 'tracking-[0.3em]' : 'tracking-[1em]'} text-center font-mono text-3xl font-bold rounded-2xl border border-border bg-muted/20 px-4 py-5 text-foreground outline-none transition-all placeholder:text-muted-foreground/30 focus:border-secondary focus:bg-muted/40 focus:ring-4 focus:ring-secondary/10`}
+                maxLength={MAX_CODE_LENGTH}
+                inputMode="numeric"
+                autoComplete="one-time-code"
                 placeholder="000000"
                 required
               />
@@ -181,7 +187,7 @@ export default function SignUpPage() {
               loading={loading}
               idleLabel="Verificar Cuenta"
               loadingLabel="Verificando..."
-              disabled={code.length !== 6}
+              disabled={code.length < MIN_CODE_LENGTH}
               solid
             />
             
