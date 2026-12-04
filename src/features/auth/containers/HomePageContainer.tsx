@@ -91,7 +91,7 @@ export default function HomePage() {
       <header className="fixed top-0 z-50 w-full border-b border-border bg-background/80 backdrop-blur-xl">
         <div className="mx-auto flex h-20 w-full max-w-7xl items-center justify-between px-4 sm:px-6">
           <Link href="/" className="flex items-center gap-3 group">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-secondary to-secondary/80 text-xl font-bold text-secondary-foreground shadow-lg shadow-secondary/20 ring-1 ring-border/20">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-linear-to-br from-secondary to-secondary/80 text-xl font-bold text-secondary-foreground shadow-lg shadow-secondary/20 ring-1 ring-border/20">
               C+
             </div>
             <span className="text-xl font-bold tracking-tight text-foreground group-hover:text-secondary transition-colors">
@@ -100,6 +100,12 @@ export default function HomePage() {
           </Link>
           
           <div className="flex items-center gap-4">
+            <Link
+              href="/descargas"
+              className="hidden text-sm font-medium text-muted-foreground transition-colors hover:text-foreground sm:inline"
+            >
+              App Android
+            </Link>
             <Link 
               href="/sign-in" 
               className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors px-4 py-2"
@@ -124,7 +130,7 @@ export default function HomePage() {
               <span className="inline-flex rounded-full bg-secondary/10 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-secondary ring-1 ring-secondary/20">
                 La compra inteligente ha llegado
               </span>
-              <h1 className="text-5xl font-bold leading-[1.1] text-foreground sm:text-7xl bg-clip-text text-transparent bg-gradient-to-br from-foreground via-foreground/90 to-foreground/60">
+              <h1 className="text-5xl font-bold leading-[1.1] text-foreground sm:text-7xl bg-clip-text text-transparent bg-linear-to-br from-foreground via-foreground/90 to-foreground/60">
                 Organiza tu hogar <br />
                 <span className="text-secondary">sin stress.</span>
               </h1>
@@ -136,7 +142,7 @@ export default function HomePage() {
             <div className="flex flex-col gap-4 sm:flex-row">
               <Link 
                 href="/sign-up" 
-                className="group relative inline-flex items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-br from-secondary to-secondary/80 px-8 py-4 text-base font-bold text-secondary-foreground shadow-xl shadow-secondary/20 transition-all hover:scale-[1.02] active:scale-95"
+                className="group relative inline-flex items-center justify-center overflow-hidden rounded-2xl bg-linear-to-br from-secondary to-secondary/80 px-8 py-4 text-base font-bold text-secondary-foreground shadow-xl shadow-secondary/20 transition-all hover:scale-[1.02] active:scale-95"
               >
                 <span className="absolute inset-0 bg-foreground/10 opacity-0 transition-opacity group-hover:opacity-100" />
                 Empieza gratis ahora
@@ -160,7 +166,7 @@ export default function HomePage() {
         {/* Benefits Section */}
         <section className="py-24 space-y-16">
           <div className="text-center space-y-4">
-            <h2 className="text-3xl font-bold tracking-tight text-foreground sm:text-5xl bg-clip-text text-transparent bg-gradient-to-br from-foreground via-foreground/90 to-foreground/60">
+            <h2 className="text-3xl font-bold tracking-tight text-foreground sm:text-5xl bg-clip-text text-transparent bg-linear-to-br from-foreground via-foreground/90 to-foreground/60">
               Mucho más que una lista.
             </h2>
             <p className="mx-auto max-w-2xl text-muted-foreground">
@@ -170,7 +176,7 @@ export default function HomePage() {
 
           <div className="grid gap-6 md:grid-cols-3">
             {benefits.map((benefit) => (
-              <article key={benefit.title} className="group relative rounded-[2rem] border border-border bg-muted/20 p-8 backdrop-blur-sm transition-all hover:bg-muted/40 hover:-translate-y-1">
+              <article key={benefit.title} className="group relative rounded-4xl border border-border bg-muted/20 p-8 backdrop-blur-sm transition-all hover:bg-muted/40 hover:-translate-y-1">
                 <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-secondary/10 text-secondary ring-1 ring-secondary/20 group-hover:scale-110 transition-transform">
                   {benefit.icon}
                 </div>
@@ -183,7 +189,7 @@ export default function HomePage() {
 
         {/* Workflow Section */}
         <section className="relative overflow-hidden rounded-[3rem] border border-border bg-muted/10 p-8 sm:p-12 lg:p-16">
-          <div className="absolute inset-0 bg-gradient-to-br from-secondary/5 to-transparent opacity-50" />
+          <div className="absolute inset-0 bg-linear-to-br from-secondary/5 to-transparent opacity-50" />
           <div className="relative grid gap-12 lg:grid-cols-2 lg:items-center">
             <div className="space-y-6">
               <span className="text-xs font-bold uppercase tracking-[0.2em] text-secondary">
@@ -224,6 +230,7 @@ export default function HomePage() {
             © 2026 Cesta++. Todos los derechos reservados.
           </p>
           <div className="flex gap-8 text-xs font-medium text-muted-foreground">
+            <Link href="/descargas" className="hover:text-foreground transition-colors">Descargar app Android</Link>
             <Link href="#" className="hover:text-foreground transition-colors">Privacidad</Link>
             <Link href="#" className="hover:text-foreground transition-colors">Términos</Link>
             <Link href="#" className="hover:text-foreground transition-colors">Contacto</Link>
