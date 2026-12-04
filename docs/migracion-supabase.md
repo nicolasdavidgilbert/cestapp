@@ -159,6 +159,8 @@ Hecho:
 - [x] Redirect URLs con `site.insforge.cestapp://oauth-callback` (comprobado con el login en Android).
 - [x] Vercel con las 4 variables, dominio `cestapp.nicogilbert.es` y desplegado.
 - [x] APK 1.2 compilada e instalada en un móvil de prueba.
+- [x] `cestapp-kappa.vercel.app` redirige con 308 a `cestapp.nicogilbert.es`.
+- [x] README y `cesta++.md` actualizados a Supabase, Vercel y el dominio propio.
 - [x] SMTP con Resend, plantilla con código y registro por correo probado en producción
       (la cuenta de prueba se borró después).
 
@@ -175,5 +177,5 @@ Pendiente:
       contraseña de la base de datos), valorar rotar esa contraseña y decidir qué hacer con InsForge
       (`cestapp.insforge.site`) y con la copia local.
 - [ ] Opcional: quitar `@insforge/cli` de las dependencias de desarrollo y las variables
-      `NEXT_PUBLIC_INSFORGE_*` de `.env.local`; redirigir `cestapp-kappa.vercel.app` al dominio propio;
+      `NEXT_PUBLIC_INSFORGE_*` de `.env.local`;
       borrar la cuenta «Prueba1» si no se usa; corregir los avisos heredados del asesor de Supabase.

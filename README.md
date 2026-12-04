@@ -1,4 +1,6 @@
-# Cesta++ (Next.js + InsForge)
+# Cesta++ (Next.js + Supabase)
+
+Producción: https://cestapp.nicogilbert.es (Vercel). Backend: Supabase.
 
 Aplicacion para gestionar listas de compra colaborativas con:
 - autenticacion por email/OAuth
@@ -32,7 +34,7 @@ Cesta++ resuelve 3 cosas:
 ## Stack tecnico
 - Next.js `16.3.0` (App Router)
 - React `19.2.4`
-- `@insforge/sdk` `1.5.2` para auth, database y realtime
+- `@supabase/supabase-js` `2.x` para auth, database y realtime
 - Tailwind CSS `4`
 
 ## Datos y modelos (DB)
@@ -58,26 +60,26 @@ Detalle tecnico completo:
 Crea `.env.local`:
 
 ```bash
-NEXT_PUBLIC_INSFORGE_URL=https://<tu-app>.insforge.app
-NEXT_PUBLIC_INSFORGE_ANON_KEY=<tu-anon-key>
+NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<sb_publishable_...>
 NEXT_PUBLIC_APP_URL=https://<origen-publico-de-cesta>
 AUTH_RATE_LIMIT_SECRET=<secreto-aleatorio-de-al-menos-32-caracteres>
 ```
 
-`AUTH_RATE_LIMIT_SECRET` es una variable exclusiva del servidor y debe ser distinta en cada entorno. La migración `sql/add-auth-rate-limiting.sql` guarda en PostgreSQL únicamente su resumen SHA-256; nunca publiques el secreto ni lo prefijes con `NEXT_PUBLIC_`. Este limitador protege las rutas propias `/api/auth/*`, pero no sustituye los controles que InsForge debe aplicar a su endpoint de autenticación directo.
+`AUTH_RATE_LIMIT_SECRET` es una variable exclusiva del servidor y debe ser distinta en cada entorno. La migración `sql/add-auth-rate-limiting.sql` guarda en PostgreSQL únicamente su resumen SHA-256 (`app_security.auth_rate_limit_config`); nunca publiques el secreto ni lo prefijes con `NEXT_PUBLIC_`. Como local y producción comparten la base de datos de Supabase, ambos usan el mismo secreto. Este limitador protege las rutas propias `/api/auth/*`, pero no sustituye los rate limits de Supabase en su endpoint de autenticación directo.
 
-`NEXT_PUBLIC_APP_URL` fija el origen utilizado en redirects y comprobaciones de autenticación. Debe ser un origen HTTPS sin ruta, consulta ni fragmento; por ejemplo, `https://cestapp.insforge.site` en producción o `https://saturno.taile4db48.ts.net:8443` en el backend de pruebas. La aplicación ignora `Host` y `X-Forwarded-*` para estas decisiones. `NEXT_PUBLIC_SITE_URL` se conserva únicamente como alias de compatibilidad.
+`NEXT_PUBLIC_APP_URL` fija el origen utilizado en redirects y comprobaciones de autenticación. Debe ser un origen HTTPS sin ruta, consulta ni fragmento; por ejemplo, `https://cestapp.nicogilbert.es` en producción o `https://saturno.taile4db48.ts.net:8443` en desarrollo. La aplicación ignora `Host` y `X-Forwarded-*` para estas decisiones. `NEXT_PUBLIC_SITE_URL` se conserva únicamente como alias de compatibilidad.
 
 En `pnpm dev` se permite también un origen HTTP de loopback (`localhost`, `127.0.0.1` o `[::1]`); los builds de producción exigen HTTPS.
 
 ## Modelo de sesion
 
-- Web y PWA usan la integración SSR oficial de InsForge. El SDK escribe un access token de corta duración y un refresh token `HttpOnly` en cookies del origen de Cesta++.
+- Web y PWA: las rutas `/api/auth/*` hablan con Supabase Auth y escriben un access token de corta duración y un refresh token `HttpOnly` en cookies del origen de Cesta++.
 - La comprobación y renovación web pasa por `/api/auth/refresh`; el refresh token no se devuelve al JavaScript de la página.
 - Google OAuth usa PKCE y completa el canje en el servidor mediante `/api/auth/oauth/callback`, sin tokens en la URL.
 - Android mantiene el refresh token cifrado con Android Keystore y no depende de las cookies del WebView.
 
-Con `@insforge/sdk` `1.5.2`, no uses directamente `auth.getCurrentUser()` para hidratar la sesión del `createBrowserClient`: esa función heredada intenta renovar contra el dominio de InsForge. En esta aplicación la hidratación utiliza la ruta SSR local; el cliente de navegador queda para Database y Realtime.
+El cliente de navegador de Supabase se crea con `accessToken` (por eso `supabase.auth` está desactivado en el navegador): solo toma prestado el access token actual para Database y Realtime. Nunca guardes sesiones con `supabase.auth` en el cliente; la sesión la gestionan las rutas de servidor o `NativeSession`.
 
 ## Puesta en marcha (local)
 1. Instalar dependencias:
@@ -128,13 +130,7 @@ Scripts disponibles en `sql/`:
 - `improve-activity-audit.sql` mejora de auditoria (particiones, indices, mantenimiento)
 - `add-auth-rate-limiting.sql` limita de forma distribuida los intentos de autenticacion
 
-Ejemplo de ejecucion:
-
-```bash
-pnpm dlx @insforge/cli db query -- "$(cat sql/list-sharing-realtime.sql)"
-pnpm dlx @insforge/cli db query -- "$(cat sql/fix-products-rls.sql)"
-pnpm dlx @insforge/cli db query -- "$(cat sql/improve-activity-audit.sql)"
-```
+Estos scripts se escribieron para InsForge y ya están aplicados (migrados) en Supabase; no deben volver a ejecutarse. Los cambios nuevos se aplican como migraciones con nombre en Supabase. Las políticas de Realtime de Supabase están en `sql/supabase-realtime-policies.sql`; el detalle de la migración, en `docs/migracion-supabase.md`.
 
 ## Realtime y colaboracion
 La app publica y escucha eventos para refrescar vistas de listas:
@@ -145,6 +141,6 @@ Esto permite que cambios de un usuario se reflejen en otros clientes conectados.
 
 ## Notas operativas
 - `redirectTo` en auth debe ser URL absoluta.
-- El callback web exacto debe estar en `allowedRedirectUrls` de InsForge. En pruebas es `https://saturno.taile4db48.ts.net:8443/api/auth/oauth/callback`.
+- El callback web exacto debe estar en las Redirect URLs de Supabase Auth: en producción `https://cestapp.nicogilbert.es/api/auth/oauth/callback`, en desarrollo `https://saturno.taile4db48.ts.net:8443/api/auth/oauth/callback`, y para Android `site.insforge.cestapp://oauth-callback`.
 - La auditoria actualmente no borra historico automaticamente (retencion desactivada).
 - Si falta una particion mensual de auditoria, existe particion `default` como fallback.

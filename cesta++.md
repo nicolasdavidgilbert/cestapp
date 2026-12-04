@@ -1,6 +1,6 @@
 # Cesta++ — Resumen integral del proyecto
 
-> Estado de referencia: 17 de agosto de 2026. Los recuentos de base de datos y el estado del despliegue son una fotografía de esa fecha y cambiarán con el uso.
+> Estado de referencia: 17 de agosto de 2026, actualizado el 4 de diciembre de 2026 tras migrar de InsForge a Supabase + Vercel (detalle en `docs/migracion-supabase.md`). Los recuentos de base de datos son una fotografía y cambiarán con el uso.
 
 ## 1. Propósito
 
@@ -12,7 +12,7 @@ Cesta++ es una aplicación web, PWA y Android para organizar compras y colaborar
 4. Sincronizar los cambios entre dispositivos en tiempo real.
 5. Conservar una auditoría de las operaciones de negocio para trazabilidad y analítica futura.
 
-La aplicación está publicada en [https://cestapp.insforge.site](https://cestapp.insforge.site).
+La aplicación está publicada en [https://cestapp.nicogilbert.es](https://cestapp.nicogilbert.es).
 
 ## 2. Estado funcional actual
 
@@ -21,7 +21,7 @@ La aplicación está publicada en [https://cestapp.insforge.site](https://cestap
 - Registro con email y verificación mediante código.
 - Inicio de sesión con email y contraseña.
 - Inicio de sesión con Google OAuth; el backend también admite GitHub, aunque la interfaz actual solo muestra Google.
-- Sesiones web mediante la integración SSR oficial de InsForge.
+- Sesiones web gestionadas por rutas propias de Next.js sobre Supabase Auth.
 - Creación, renombrado y eliminación de listas.
 - Adición de productos a listas, cantidades, marcado y desmarcado de artículos.
 - Catálogo de productos con descripción, precio actual e historial de precios.
@@ -40,7 +40,7 @@ La aplicación está publicada en [https://cestapp.insforge.site](https://cestap
 - Migración de productos y listas desde propiedad individual a propiedad familiar.
 - Edición del precio manteniendo pulsado un producto dentro de una cesta.
 - Movimiento o copia de contenido entre familias.
-- Envío real de invitaciones por correo; SMTP está desactivado.
+- Envío real de invitaciones a listas por correo (el SMTP de Resend ya se usa para los códigos de registro).
 - Suite de pruebas de frontend con Vitest/Testing Library.
 
 ## 3. Arquitectura
@@ -54,9 +54,9 @@ Navegador / PWA                         Android
              Next.js App Router
        UI + rutas SSR + /api/auth/*
                       │
-             @insforge/sdk 1.5.2
+         @supabase/supabase-js 2.x
                       │
-        InsForge Auth / Postgres / Realtime
+        Supabase Auth / Postgres / Realtime
                       │
           RLS + RPC + triggers de auditoría
 ```
@@ -70,7 +70,7 @@ La autorización real reside en PostgreSQL mediante RLS y funciones controladas.
 - `src/features/dashboard/`: listas, detalle, productos de una lista e invitaciones.
 - `src/features/products/`: catálogo e historial de precios.
 - `src/hooks/`: sesión protegida, caché y suscripciones reutilizables.
-- `src/services/`: clientes InsForge, SSR, validación y seguridad de autenticación.
+- `src/services/`: cliente Supabase, sesión de servidor, validación y seguridad de autenticación.
 - `src/store/UserContext.tsx`: estado global de usuario y ciclo de sesión.
 - `android/`: proyecto nativo Capacitor, plugins y recursos Android.
 - `sql/`: esquema, RLS, auditoría, tiempo real y hardening.
@@ -88,7 +88,7 @@ La autorización real reside en PostgreSQL mediante RLS y funciones controladas.
 | TypeScript | `5.9.3` |
 | Tailwind CSS | `4.2.2` |
 | ESLint | `9.39.4` |
-| `@insforge/sdk` | `1.5.2` |
+| `@supabase/supabase-js` | `2.120.x` |
 | Node usado localmente | `24.11.1` |
 | pnpm usado localmente | `10.33.0` |
 
@@ -104,21 +104,20 @@ La autorización real reside en PostgreSQL mediante RLS y funciones controladas.
 | Java | OpenJDK `21.0.11` |
 | Android mínimo | API `24` |
 | Android objetivo/compilación | API `36` |
-| Versión Android | `versionName 1.0`, `versionCode 1` |
+| Versión Android | `versionName 1.2`, `versionCode 3` |
 
-### InsForge
+### Infraestructura
 
 | Elemento | Estado |
 |---|---|
-| Proyecto | `Cesta++` |
-| Región | `eu-central` |
-| Instancia | `nano`, activa |
-| Backend InsForge | `2.1.7` |
-| Disco provisionado | `8 GB` |
-| Host de API | `https://yj6mqwc9.eu-central.insforge.app` |
-| Hosting web | `https://cestapp.insforge.site` |
+| Backend | Supabase, proyecto `mjjtusjeueblmelsxdfd` (Postgres 17) |
+| Host de API | `https://mjjtusjeueblmelsxdfd.supabase.co` |
+| Hosting web | Vercel, proyecto `cestapp`, despliegue automático desde `main` |
+| Dominio | `https://cestapp.nicogilbert.es` (CNAME en Strato); `cestapp-kappa.vercel.app` redirige con 308 |
+| Correo | Resend (`no-reply@cestapp.nicogilbert.es`) como SMTP de Supabase Auth |
 | Edge Functions | Ninguna |
 | Storage Buckets | Ninguno |
+| Antiguo backend | InsForge `Cesta++` (`cestapp.insforge.site`), sin escrituras desde la migración; se conserva como respaldo |
 
 ## 5. Rutas
 
@@ -152,29 +151,29 @@ La autorización real reside en PostgreSQL mediante RLS y funciones controladas.
 
 ### Web y PWA
 
-- Next.js gestiona el login mediante rutas propias y `@insforge/sdk/ssr`.
+- Next.js gestiona el login mediante rutas propias que llaman a Supabase Auth; el navegador nunca usa `supabase.auth` directamente.
 - El refresh token se guarda en cookie `HttpOnly`, `Secure` y `SameSite=Lax`.
 - El navegador utiliza un access token de vida corta para Database y Realtime.
 - La renovación pasa por `/api/auth/refresh`; el refresh token no se devuelve al JavaScript.
-- OAuth utiliza PKCE y el callback fijo `https://cestapp.insforge.site/api/auth/oauth/callback`.
+- OAuth utiliza PKCE generado por la app y el callback fijo `https://cestapp.nicogilbert.es/api/auth/oauth/callback`.
 - Los redirects se validan contra rutas internas permitidas y un origen HTTPS configurado.
 
 ### Android
 
 - La aplicación carga el frontend publicado mediante un WebView de Capacitor.
 - `NativeSessionPlugin` guarda el refresh token cifrado con AES-GCM y Android Keystore.
-- `NativeBrowserPlugin` solo abre la URL OAuth esperada de Google por HTTPS.
+- `NativeBrowserPlugin` solo abre por HTTPS la URL de autorización de Supabase (`/auth/v1/authorize`).
 - El callback actual usa el esquema `site.insforge.cestapp://oauth-callback`.
 - Se eliminan las cookies heredadas de sesión al migrar al almacenamiento seguro.
 
 ### Configuración de Auth en producción
 
-- Proveedores habilitados: Google y GitHub.
-- Verificación de email obligatoria mediante código.
+- Proveedor OAuth habilitado: Google (GitHub no está activado en Supabase).
+- Verificación de email obligatoria mediante código (Email OTP Length 6; la app acepta de 6 a 10 cifras).
 - Longitud mínima de contraseña: 6; sin requisitos adicionales de complejidad.
 - Registro habilitado.
-- SMTP desactivado.
-- Redirects autorizados: callback web, `/sign-in`, `/dashboard` y callback nativo.
+- SMTP propio con Resend; límite de envío de Supabase en 30 correos/hora.
+- Site URL `https://cestapp.nicogilbert.es`; redirects autorizados: callback web, `/sign-in` y callback nativo.
 
 ## 7. Modelo de datos actual
 
@@ -188,7 +187,7 @@ La autorización real reside en PostgreSQL mediante RLS y funciones controladas.
 | `list_invite_links` | Tokens, caducidad, revocación y último uso |
 | `user_activity_events` | Auditoría de negocio particionada por mes |
 | `user_activity_events_enriched` | Vista analítica con nombres y fechas derivadas |
-| `auth.users` | Usuarios gestionados por InsForge Auth |
+| `auth.users` | Usuarios gestionados por Supabase Auth |
 
 ### Relaciones y reglas relevantes
 
@@ -216,8 +215,8 @@ La autorización real reside en PostgreSQL mediante RLS y funciones controladas.
 
 - `list:<listId>` comunica cambios de una lista, artículos, miembros e invitaciones.
 - `user:<userId>:lists` comunica cambios de visibilidad en el dashboard.
-- PostgreSQL decide si el usuario puede suscribirse o publicar en cada canal.
-- `useInsforgeRealtimeChannel` centraliza suscripción, deduplicación, timeout y limpieza, evitando dobles suscripciones durante refrescos de sesión.
+- Los canales son privados: las políticas RLS de `realtime.messages` deciden al unirse quién puede recibir o enviar en cada canal.
+- `useSupabaseRealtimeChannel` centraliza suscripción, reintentos con espera creciente y limpieza, evitando dobles suscripciones durante refrescos de sesión.
 - Dashboard y catálogo usan `useCachedCollection`: caché por usuario, TTL, reconciliación, recarga limitada y un único reintento tras renovar sesión.
 - Las mutaciones de artículos aplican actualización optimista y rollback si la escritura falla.
 - Un evento Realtime solo solicita una recarga; los datos vuelven a validarse mediante RLS.
@@ -251,12 +250,12 @@ La autorización real reside en PostgreSQL mediante RLS y funciones controladas.
 
 ### Riesgos y trabajo pendiente
 
-- El rate limiting protege `/api/auth/*`, pero el endpoint directo gestionado por InsForge puede seguir siendo una vía de bypass.
+- El rate limiting protege `/api/auth/*`, pero el endpoint directo de Supabase Auth sigue siendo accesible con la clave publicable; solo lo limitan los rate limits de Supabase.
 - El callback Android utiliza un custom scheme que otra aplicación podría registrar. PKCE impide canjear el código sin verifier, pero no evita interceptar o bloquear la redirección. La solución futura es un Android App Link HTTPS verificado.
 - La política de contraseña sigue siendo deliberadamente básica.
 - Quedan revisiones de integridad y validación agrupadas en `SEC-09` de la auditoría.
 - El Backend Advisor no puede lanzar un escaneo nuevo con la versión actual del backend; los flags RLS críticos se comprobaron directamente en PostgreSQL.
-- `pnpm audit --prod` del 17-08-2026 informa 17 avisos transitivos: 1 crítico, 10 altos y 6 moderados. La mayoría llegan por herramientas de Capacitor (`tar`, `xmldom`, `brace-expansion`); también existen avisos de runtime en `ws` y `socket.io-parser` a través de `@insforge/sdk`. Deben revisarse mediante actualizaciones compatibles u overrides validados.
+- `pnpm audit --prod` del 17-08-2026 informa 17 avisos transitivos: 1 crítico, 10 altos y 6 moderados. La mayoría llegan por herramientas de Capacitor (`tar`, `xmldom`, `brace-expansion`); los avisos de runtime en `ws` y `socket.io-parser` venían de `@insforge/sdk`, ya retirado; hay que repetir la auditoría. Deben revisarse mediante actualizaciones compatibles u overrides validados.
 
 El documento histórico `docs/auditoria-seguridad.md` fue redactado antes del despliegue del 17-08-2026; sus textos “pendiente de producción” ya no representan por completo el estado actual.
 
@@ -273,7 +272,7 @@ El documento histórico `docs/auditoria-seguridad.md` fue redactado antes del de
 
 - Nombre visible: `Cesta++`.
 - Application ID: `site.insforge.cestapp`.
-- Carga por defecto `https://cestapp.insforge.site`.
+- Carga por defecto `https://cestapp.nicogilbert.es`.
 - Icono adaptativo, redondo y monocromo propio.
 - Firma release configurada mediante `android/keystore.properties`; el keystore permanece fuera del control de versiones.
 - La aplicación desactiva backups Android de sus datos.
@@ -289,13 +288,13 @@ El documento histórico `docs/auditoria-seguridad.md` fue redactado antes del de
 
 | Variable | Uso |
 |---|---|
-| `NEXT_PUBLIC_INSFORGE_URL` | Backend público de InsForge |
-| `NEXT_PUBLIC_INSFORGE_ANON_KEY` | Clave pública del SDK |
+| `NEXT_PUBLIC_SUPABASE_URL` | URL del proyecto Supabase (también alimenta la CSP) |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Clave publicable de Supabase |
 | `NEXT_PUBLIC_APP_URL` | Origen HTTPS confiable para redirects y cookies |
 | `AUTH_RATE_LIMIT_SECRET` | Secreto exclusivo del servidor, mínimo 32 caracteres |
 | `CAPACITOR_SERVER_URL` | URL opcional cargada por el contenedor Android |
 
-No deben publicarse `.env.local`, `.insforge/project.json`, keystores ni contraseñas de firma.
+No deben publicarse `.env.local`, `.vercel/`, keystores ni contraseñas de firma. En Vercel las cuatro variables web están definidas en Production y Preview.
 
 ## 13. Comandos habituales
 
@@ -311,38 +310,25 @@ pnpm apk:release
 pnpm aab:release
 ```
 
-Para infraestructura se usa siempre el CLI oficial sin instalación global:
+Infraestructura:
 
 ```bash
-npx @insforge/cli current
-npx @insforge/cli metadata --json
-npx @insforge/cli deployments env list
-npx @insforge/cli deployments deploy <directorio>
-npx @insforge/cli db query "<SQL>"
+vercel env ls                 # variables del proyecto cestapp
+vercel ls --environment production
+vercel deploy --prod          # normalmente no hace falta: cada push a main despliega
 ```
 
-Antes de publicar: confirmar proyecto InsForge, crear backup si cambia la DB, revisar el dry-run, ejecutar lint/build, comprobar variables y realizar pruebas de autenticación.
+La base de datos se gestiona desde el dashboard de Supabase o su MCP (migraciones con nombre, nunca cambios sin revisar).
+
+Antes de publicar: ejecutar lint/build, comprobar variables en Vercel, aplicar y verificar cualquier migración de Supabase y realizar pruebas de autenticación (web y APK).
 
 ## 14. Despliegue y control de versiones
 
-- Rama Git de trabajo actual: `android`.
-- Commit actual y desplegado: `8d48259` — `feat(android): add branded launcher icon`.
-- `origin/android` apunta al mismo commit.
-- La rama Git `main` continúa en un commit anterior; el frontend de producción se desplegó directamente desde el árbol limpio de `8d48259`.
-- La rama backend de InsForge `security-hardening` fue fusionada en el proyecto padre `Cesta++` el 17-08-2026.
-- Último deployment conocido: `766c3780-4192-4656-aa37-e27aee91e03a`, estado `READY`.
-- La build y el lint pasaron antes del despliegue.
-- Una prueba no interactiva de Google OAuth devolvió HTTP 200 después de registrar el callback de producción.
-
-### Advertencia operativa sobre branches de InsForge
-
-El merge automático no incluyó inicialmente la creación del esquema privado `app_security` ni todos los flags/privilegios RLS. Se completó con las migraciones versionadas y una comprobación directa de PostgreSQL. En futuros merges hay que revisar expresamente:
-
-- `CREATE SCHEMA` y privilegios del esquema.
-- `ENABLE/FORCE ROW LEVEL SECURITY`.
-- `GRANT` y `REVOKE`.
-- Estado RLS de tablas particionadas.
-- Datos de configuración que un branch `schema-only` no transporta.
+- Rama principal y de producción: `main`. Vercel despliega cada push a `main` en `https://cestapp.nicogilbert.es`.
+- La migración a Supabase entró por el PR #2 (`feat/supabase` → `main`), que también incorporó la rama `android`.
+- El login solo funciona en el origen de `NEXT_PUBLIC_APP_URL`; las URLs por despliegue de Vercel devuelven 403 en `/api/auth/*`.
+- APK release 1.2 (`versionCode` 3), firmada con la clave de release; se distribuye fuera de la tienda.
+- Al cambiar de servidor (dominio o backend) hay que recompilar la APK con la nueva URL por defecto y subir `versionCode`.
 
 ## 15. Pruebas y calidad
 
@@ -356,7 +342,7 @@ El merge automático no incluyó inicialmente la creación del esquema privado `
 
 - `useProtectedUser`: protección y redirección de páginas privadas.
 - `useCachedCollection`: caché y recarga de colecciones.
-- `useInsforgeRealtimeChannel`: suscripción Realtime deduplicada.
+- `useSupabaseRealtimeChannel`: suscripción Realtime privada con reintentos.
 - `useListResources` y `useListItemMutations`: carga y mutaciones del detalle.
 - Servicios separados para listas, productos, invitaciones y autenticación.
 - Tipos compartidos para producto, colecciones, UI y eventos Realtime.
@@ -392,4 +378,4 @@ Esta evolución exige una migración compatible, nuevas políticas RLS, RPC ató
 
 ## 19. Resumen ejecutivo del estado
 
-Cesta++ funciona actualmente en producción como gestor colaborativo de listas con catálogo personal, tiempo real, auditoría, web/PWA y Android. El hardening de base de datos y autenticación está desplegado, Google OAuth responde correctamente y las sesiones se apoyan en mecanismos SSR/nativos más seguros. Los dos frentes principales siguientes son resolver los avisos transitivos de dependencias y ejecutar la migración de colaboración basada en familias con edición atómica de precios.
+Cesta++ funciona en producción en `https://cestapp.nicogilbert.es` como gestor colaborativo de listas con catálogo personal, tiempo real, auditoría, web/PWA y Android, sobre Supabase y Vercel. El hardening de base de datos y autenticación se migró íntegro, Google OAuth y el registro con código por correo funcionan, y las sesiones se apoyan en rutas propias de servidor y almacenamiento nativo cifrado. Los dos frentes principales siguientes son resolver los avisos transitivos de dependencias y ejecutar la migración de colaboración basada en familias con edición atómica de precios.
