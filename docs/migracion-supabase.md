@@ -1,7 +1,8 @@
 # Migración InsForge → Supabase
 
-Estado: **base de datos migrada y verificada (2026-12-04)**. InsForge no se ha modificado.
-La app todavía usa InsForge: el cambio a `@supabase/supabase-js` es una fase aparte.
+Estado (2026-12-04): **migración completada**. Base de datos migrada y verificada, app en
+`@supabase/supabase-js` (fusionada en `main`), web en Vercel (`https://cestapp-kappa.vercel.app`) y
+APK 1.1 apuntando a ella. InsForge no se ha modificado y queda como respaldo.
 
 - Origen: InsForge `Cesta++` (eu-central).
 - Destino: Supabase `mjjtusjeueblmelsxdfd` (Postgres 17, vacío salvo el trigger `ensure_rls` de fábrica).
@@ -52,12 +53,11 @@ Además: 26 funciones propias, 8 triggers, 30 políticas RLS, 1 vista (`user_act
 - Conteo de filas por tabla idéntico en origen y destino.
 - Comparación fila a fila con la exportación (`EXCEPT ALL` en ambos sentidos), en lugar de checksums.
 - Asesores de seguridad y rendimiento de Supabase sin avisos nuevos.
-- **Pendiente:** login real con contraseña y con Google en Supabase (requiere la app migrada o el dashboard).
+- Login real comprobado tras la fase 2: web (dev server) y APK 1.1 con Google contra producción.
 
-## Pendiente del usuario (dashboard de Supabase, contiene secretos)
+## Configuración del dashboard de Supabase
 
-- Proveedor Google (client id/secret) y URLs de redirección.
-- SMTP y plantillas de email (InsForge tenía 5 plantillas).
+Ver «Estado de producción» al final del documento.
 
 ## Resultado (2026-12-04)
 
@@ -92,41 +92,76 @@ Los scripts están en `../cesta-migration-backup/` (fuera del repo: contienen da
 - Particiones con RLS y sin políticas (solo se accede a través de la tabla padre).
 - Protección de contraseñas filtradas desactivada (ajuste de Auth en el dashboard).
 
-### Siguiente fase
-
-- Cambiar la app a `@supabase/supabase-js` (auth, datos, RPC, realtime con canales privados).
-- `authSecurity.ts` usa la clave de servidor para `enforce_auth_rate_limit`: pasará a `service_role`.
-- `profile` de InsForge está en `raw_user_meta_data` (`user_metadata` en el SDK).
-
-## Fase 2: app migrada a Supabase (rama `feat/supabase`, sin commitear)
+## Fase 2: app migrada a Supabase (PR #2, fusionado en `main`)
 
 - `@insforge/sdk` sustituido por `@supabase/supabase-js`. Se mantiene la arquitectura: las rutas
   `/api/auth/*` gestionan la sesión (cookie de refresh httpOnly `__Host-`), el limitador de intentos
   y la validación de origen; Android sigue usando `NativeSession` con la misma respuesta
   `{ user, accessToken, refreshToken }`.
 - OAuth con PKCE propio contra GoTrue (`/auth/v1/authorize` y `/auth/v1/token?grant_type=pkce`).
-- Realtime: broadcast en canales privados (`list:<id>`, `user:<id>:lists`) con `self: false`.
+- Realtime: broadcast en canales privados (`list:<id>`, `user:<id>:lists`) con `self: false`. Las
+  suscripciones se reintentan con espera creciente (1 s → 30 s) tras `CHANNEL_ERROR`/`TIMED_OUT`; la
+  primera conexión del proyecto falló con `MissingPartition` mientras Supabase creaba las particiones
+  diarias de `realtime.messages`.
+- Políticas de `realtime.messages` corregidas (migración `cesta_realtime_policies`, mismo SQL que
+  `sql/supabase-realtime-policies.sql`): Supabase autoriza al unirse al canal, sin conocer el evento.
+  Recibir: solo quien tiene acceso al canal. Enviar: igual, más avisos al dashboard de otro usuario
+  (`user:<uuid>:lists`), como en InsForge.
 - Eliminado el camino legacy para APKs sin `NativeSession` (muestran "Actualiza Cesta++").
 - `profile` de InsForge = `user_metadata` de Supabase.
-- Variables nuevas: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
-  `NEXT_PUBLIC_INSFORGE_*` ya no se usan.
+- Variables: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_APP_URL`,
+  `AUTH_RATE_LIMIT_SECRET`. `NEXT_PUBLIC_INSFORGE_*` ya no se usan.
+- Limitador de intentos: el secreto original de InsForge no era recuperable (solo se guarda su
+  SHA-256), así que se generó uno nuevo y su hash sustituyó al migrado en
+  `app_security.auth_rate_limit_config`. Local y Vercel usan **el mismo** `AUTH_RATE_LIMIT_SECRET`
+  porque comparten base de datos.
 
-Verificado: `tsc --noEmit`, `pnpm lint`, `pnpm build`.
+Verificado: `tsc --noEmit`, `pnpm lint`, `pnpm build`; rutas de auth en local (401 sin sesión,
+credenciales falsas, inicio de OAuth); políticas de realtime con JWT simulado; login y realtime entre
+dos sesiones en el servidor de desarrollo.
 
-### Pendiente antes de poner en producción
+## Fase 3: despliegue
 
-1. ~~Aplicar `sql/supabase-realtime-policies.sql`~~ **Hecho (2026-12-04)**, migración `cesta_realtime_policies`.
-2. `AUTH_RATE_LIMIT_SECRET` debe coincidir con el hash migrado en `app_security.auth_rate_limit_config`;
-   en local las rutas de auth responden 503 (limitador no disponible).
-3. Dashboard de Supabase → Authentication:
-   - Proveedor Google (client id/secret; en Google Cloud añadir
-     `https://mjjtusjeueblmelsxdfd.supabase.co/auth/v1/callback` como redirect URI).
-   - Redirect URLs: `<APP_URL>/api/auth/oauth/callback`, `site.insforge.cestapp://oauth-callback`,
-     `http://localhost:3000/api/auth/oauth/callback`.
-   - Plantilla "Confirm signup" con `{{ .Token }}` (la app verifica con código de 6 dígitos).
-   - SMTP propio (el de Supabase está muy limitado).
-   - Realtime settings: desactivar "Allow public access".
-4. Vercel: definir `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`,
-   `NEXT_PUBLIC_APP_URL`, `AUTH_RATE_LIMIT_SECRET`; luego `CAPACITOR_SERVER_URL` para la APK.
-5. Todas las sesiones de InsForge dejan de valer: cada usuario inicia sesión una vez (mismas
-   credenciales).
+- **Web:** Vercel, proyecto `cestapp` (Git → `main`, despliegue automático en cada push).
+  Dominio de producción `https://cestapp-kappa.vercel.app`; las URLs por despliegue
+  (`cestapp-<hash>-….vercel.app`) no admiten login porque no coinciden con `NEXT_PUBLIC_APP_URL`.
+  `NEXT_PUBLIC_APP_URL` es obligatoria también en el build (las rutas de auth la validan al cargar).
+  Comprobado en producción: páginas, manifest e iconos 200; `/api/auth/refresh` sin sesión 401;
+  CSP con `connect-src` solo hacia `mjjtusjeueblmelsxdfd.supabase.co`; HSTS, `X-Frame-Options`,
+  `Referrer-Policy`, `Permissions-Policy`.
+- **Iconos web:** favicon, `icon.svg`, `apple-icon.png` y los de la PWA salen del logo de
+  `resources/cestapp-icon*.svg` (antes se generaba un «C+»).
+- **Android:** `capacitor.config.ts` apunta por defecto a `https://cestapp-kappa.vercel.app`.
+  APK release 1.1 (`versionCode` 2), firmada con la misma clave que la anterior (se instala encima).
+  La APK no habla con la base de datos: carga la web de Vercel, que usa Supabase en la nube.
+  Login con Google en el móvil comprobado.
+
+## Estado de producción
+
+Hecho:
+
+- [x] Políticas de realtime corregidas.
+- [x] `AUTH_RATE_LIMIT_SECRET` nuevo en local y en Vercel, hash actualizado en Supabase.
+- [x] Proveedor Google en Supabase (redirect URI de Google Cloud:
+      `https://mjjtusjeueblmelsxdfd.supabase.co/auth/v1/callback`).
+- [x] Redirect URLs con `site.insforge.cestapp://oauth-callback` (comprobado con el login en Android).
+- [x] Vercel con las 4 variables y desplegado.
+- [x] APK 1.1 compilada e instalada en un móvil de prueba.
+
+Pendiente:
+
+- [ ] Comprobar en Supabase → Authentication → URL Configuration que la Site URL es
+      `https://cestapp-kappa.vercel.app` y que están `https://cestapp-kappa.vercel.app/api/auth/oauth/callback`
+      y `https://cestapp-kappa.vercel.app/sign-in`.
+- [ ] Probar en producción el login con contraseña (web y APK) y el login con Google en la web.
+- [ ] SMTP propio y plantilla «Confirm signup» con `{{ .Token }}`. Sin esto, los registros nuevos
+      reciben un enlace en vez del código de 6 dígitos que pide la app. Las cuentas migradas no
+      se ven afectadas.
+- [ ] Confirmar que «Allow public access» está desactivado en Realtime settings.
+- [ ] Avisar a los usuarios: actualizar a la APK 1.1 e iniciar sesión una vez (mismas credenciales;
+      las sesiones de InsForge dejan de valer).
+- [ ] Tras unos días sin incidencias: borrar `../cesta-migration-backup/.supabase-db-url` (contiene la
+      contraseña de la base de datos), valorar rotar esa contraseña y decidir qué hacer con InsForge
+      (`cestapp.insforge.site`) y con la copia local.
+- [ ] Opcional: quitar `@insforge/cli` de las dependencias de desarrollo y las variables
+      `NEXT_PUBLIC_INSFORGE_*` de `.env.local`; corregir los avisos heredados del asesor de Supabase.
