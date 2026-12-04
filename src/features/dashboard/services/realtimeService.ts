@@ -1,4 +1,4 @@
-import { getInsforgeClient } from '@/src/services/insforge'
+import { getSupabaseClient } from '@/src/services/supabase'
 import type { RealtimePayload } from '@/src/types/realtime'
 
 export function getListChannel(listId: string) {
@@ -18,18 +18,39 @@ export function isRemoteChannelPayload(
   channel: string,
   currentUserId?: string,
 ) {
+  // Channels use broadcast.self = false, so the sender never receives its own
+  // events; senderId is kept as an extra guard for payloads that carry it.
   return (
     getRealtimePayloadChannel(payload) === channel &&
     (!currentUserId || payload.meta?.senderId !== currentUserId)
   )
 }
 
-export function publishRealtimeEvent(
+export async function publishRealtimeEvent(
   channel: string,
   eventName: string,
   payload: Record<string, unknown>,
 ) {
-  return getInsforgeClient().realtime.publish(channel, eventName, payload)
+  const supabase = getSupabaseClient()
+  const joined = supabase
+    .getChannels()
+    .find((candidate) => candidate.topic === 'realtime:' + channel && candidate.state === 'joined')
+
+  if (joined) {
+    await joined.send({ type: 'broadcast', event: eventName, payload })
+    return
+  }
+
+  // Not subscribed to this channel (for example another user's dashboard):
+  // publish through the REST broadcast endpoint, authorised by RLS.
+  const transient = supabase.channel(channel, { config: { private: true } })
+  try {
+    await transient.httpSend(eventName, payload)
+  } catch (error) {
+    console.warn('[Realtime] Could not publish ' + eventName + ' to ' + channel, error)
+  } finally {
+    void supabase.removeChannel(transient)
+  }
 }
 
 export function publishUserListsChanged(

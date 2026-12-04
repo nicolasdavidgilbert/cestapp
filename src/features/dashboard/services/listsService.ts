@@ -1,9 +1,9 @@
-import { getInsforgeClient } from '@/src/services/insforge'
+import { getSupabaseClient } from '@/src/services/supabase'
 import type { DashboardList, ShoppingList, ShoppingListShare } from '@/src/features/dashboard/types'
 import { publishUserListsChanged } from '@/src/features/dashboard/services/realtimeService'
 
 export function fetchOwnLists(userId: string) {
-  return getInsforgeClient().database
+  return getSupabaseClient()
     .from('shopping_lists')
     .select('*')
     .eq('owner_id', userId)
@@ -11,14 +11,14 @@ export function fetchOwnLists(userId: string) {
 }
 
 export function fetchListShares(userId: string) {
-  return getInsforgeClient().database
+  return getSupabaseClient()
     .from('list_shares')
     .select('*')
     .eq('user_id', userId)
 }
 
 export function fetchSharedLists(sharedIds: string[]) {
-  return getInsforgeClient().database
+  return getSupabaseClient()
     .from('shopping_lists')
     .select('*')
     .in('id', sharedIds)
@@ -26,7 +26,7 @@ export function fetchSharedLists(sharedIds: string[]) {
 }
 
 export function createShoppingList(name: string, ownerId: string) {
-  return getInsforgeClient().database
+  return getSupabaseClient()
     .from('shopping_lists')
     .insert([{ name, owner_id: ownerId }])
     .select()

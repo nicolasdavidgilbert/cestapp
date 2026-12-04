@@ -1,4 +1,4 @@
-import { createServerClient } from '@/src/services/auth'
+import { getRequestOrigin } from '@/src/services/auth'
 import {
   nativeJson,
   nativeProviderError,
@@ -28,18 +28,18 @@ export async function POST(request: Request) {
   if (!ipLimit.allowed) return authRateLimitResponse(ipLimit)
   if (!identityLimit.allowed) return authRateLimitResponse(identityLimit)
 
-  const { data, error } = await runPasswordSignUp(createServerClient().auth, {
+  const { data, error } = await runPasswordSignUp({
     email,
     password,
     name,
-    redirectTo: new URL('/sign-in', request.url).toString(),
+    redirectTo: new URL('/sign-in', getRequestOrigin()).toString(),
   })
 
   if (error) return nativeProviderError(error, 'No se pudo crear la cuenta.')
   if (data?.requireEmailVerification) return nativeJson({ requireVerification: true })
 
-  const session = toNativeAuthSession(data)
+  const session = toNativeAuthSession(data?.session)
   return session
     ? nativeJson(session)
-    : nativeJson({ error: 'InsForge no devolvió una sesión renovable.' }, 502)
+    : nativeJson({ error: 'Supabase no devolvió una sesión renovable.' }, 502)
 }

@@ -1,10 +1,5 @@
 import 'server-only'
 
-import {
-  clearAuthCookies as clearInsforgeAuthCookies,
-  createAuthActions as createInsforgeAuthActions,
-  createServerClient as createInsforgeServerClient,
-} from '@insforge/sdk/ssr'
 import { cookies } from 'next/headers'
 import {
   getAuthErrorMessage,
@@ -12,9 +7,14 @@ import {
   isInvalidAuthSessionError,
 } from '@/src/utils/authErrors'
 import {
-  INSFORGE_AUTH_COOKIE_SETTINGS,
-  INSFORGE_SSR_CONFIG,
-} from '@/src/services/insforgeConfig'
+  AUTH_COOKIE_SETTINGS,
+  REFRESH_COOKIE_MAX_AGE_SECONDS,
+} from '@/src/services/supabaseConfig'
+import {
+  createEphemeralAuthClient,
+  toAppSession,
+  type AppSession,
+} from '@/src/services/supabaseAuthCore'
 
 const isProduction = process.env.NODE_ENV === 'production'
 const cookiePrefix = isProduction ? '__Host-' : ''
@@ -50,8 +50,8 @@ const configuredAppOrigin = getConfiguredAppOrigin()
 export const OAUTH_COOKIE_MAX_AGE_SECONDS = 60 * 10
 
 export const AUTH_COOKIE_NAMES = {
-  access: INSFORGE_AUTH_COOKIE_SETTINGS.names.accessToken,
-  refresh: INSFORGE_AUTH_COOKIE_SETTINGS.names.refreshToken,
+  access: AUTH_COOKIE_SETTINGS.names.accessToken,
+  refresh: AUTH_COOKIE_SETTINGS.names.refreshToken,
   oauthVerifier: `${cookiePrefix}cestapp_oauth_verifier`,
   oauthRedirect: `${cookiePrefix}cestapp_oauth_redirect`,
 } as const
@@ -71,18 +71,48 @@ const oauthCookieOptions = {
   priority: 'high' as const,
 }
 
-export function createServerClient(accessToken?: string) {
-  return createInsforgeServerClient({
-    ...INSFORGE_SSR_CONFIG,
-    ...(accessToken ? { accessToken } : {}),
+/** Stateless Supabase auth client for one server request. */
+export function createServerAuthClient() {
+  return createEphemeralAuthClient()
+}
+
+type CookieWriter = {
+  set(name: string, value: string, options: Record<string, unknown>): unknown
+}
+
+/** Writes the session cookies on a cookie store or a NextResponse. */
+export function writeSessionCookies(target: CookieWriter, session: AppSession) {
+  target.set(AUTH_COOKIE_NAMES.access, session.accessToken, {
+    ...AUTH_COOKIE_SETTINGS.options.accessToken,
+    maxAge: Math.max(60, session.expiresIn),
+  })
+  target.set(AUTH_COOKIE_NAMES.refresh, session.refreshToken, {
+    ...AUTH_COOKIE_SETTINGS.options.refreshToken,
+    maxAge: REFRESH_COOKIE_MAX_AGE_SECONDS,
   })
 }
 
-export async function createServerAuthActions() {
-  return createInsforgeAuthActions({
-    ...INSFORGE_SSR_CONFIG,
-    cookies: await cookies(),
+export async function setSessionCookies(session: AppSession) {
+  writeSessionCookies(await cookies(), session)
+}
+
+/** Renews a session from a refresh token. Supabase rotates the refresh token. */
+export async function refreshSupabaseSession(refreshToken: string) {
+  const { data, error } = await createServerAuthClient().auth.refreshSession({
+    refresh_token: refreshToken,
   })
+  return { session: error ? null : toAppSession(data.session), error }
+}
+
+/** Revokes only the session that owns these tokens (other devices stay signed in). */
+export async function revokeSupabaseSession(accessToken: string, refreshToken: string) {
+  const client = createServerAuthClient()
+  const { error } = await client.auth.setSession({
+    access_token: accessToken,
+    refresh_token: refreshToken,
+  })
+  if (error) return
+  await client.auth.signOut({ scope: 'local' })
 }
 
 export async function getAuthCookies() {
@@ -95,7 +125,9 @@ export async function getAuthCookies() {
 
 export async function clearAuthCookies() {
   const cookieStore = await cookies()
-  clearInsforgeAuthCookies(cookieStore, INSFORGE_AUTH_COOKIE_SETTINGS)
+  for (const name of [AUTH_COOKIE_NAMES.access, AUTH_COOKIE_NAMES.refresh]) {
+    cookieStore.set(name, '', { ...AUTH_COOKIE_SETTINGS.options.refreshToken, maxAge: 0 })
+  }
   for (const name of legacyCookieNames) {
     cookieStore.delete(name)
   }

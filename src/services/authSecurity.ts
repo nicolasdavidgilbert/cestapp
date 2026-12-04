@@ -1,7 +1,7 @@
 import 'server-only'
 
 import { createHmac } from 'node:crypto'
-import { createServerClient } from '@/src/services/auth'
+import { createServerAuthClient } from '@/src/services/auth'
 
 const MAX_AUTH_BODY_BYTES = 16 * 1024
 
@@ -97,7 +97,7 @@ async function applyRateLimit(
 ): Promise<RateLimitDecision> {
   try {
     const secret = getRateLimitSecret()
-    const { data, error } = await createServerClient().database.rpc('enforce_auth_rate_limit', {
+    const { data, error } = await createServerAuthClient().rpc('enforce_auth_rate_limit', {
       p_secret: secret,
       p_scope: selectedPolicy.scope,
       p_key_hash: keyHash,

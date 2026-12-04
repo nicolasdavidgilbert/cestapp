@@ -1,9 +1,9 @@
 import {
-  createServerClient,
   getAuthCookies,
   getErrorMessage,
   getErrorStatus,
 } from '@/src/services/auth'
+import { updateUserProfile } from '@/src/services/supabaseAuthCore'
 import { readTrustedWebAuthJson } from '@/src/services/authRequest'
 import { authJson } from '@/src/services/authResponse'
 
@@ -21,9 +21,7 @@ export async function PATCH(request: Request) {
     return authJson({ error: 'No hay una sesión activa.' }, 401)
   }
 
-  const { data, error } = await createServerClient(accessToken).auth.setProfile(
-    profile as Record<string, unknown>,
-  )
+  const { user, error } = await updateUserProfile(accessToken, profile as Record<string, unknown>)
 
   if (error) {
     const status = getErrorStatus(error)
@@ -33,5 +31,5 @@ export async function PATCH(request: Request) {
     )
   }
 
-  return authJson(data)
+  return authJson({ profile: user?.profile ?? {} })
 }

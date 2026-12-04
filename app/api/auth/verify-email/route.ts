@@ -1,8 +1,8 @@
 import {
   clearAuthCookies,
-  createServerAuthActions,
   getErrorMessage,
   getErrorStatus,
+  setSessionCookies,
 } from '@/src/services/auth'
 import {
   AUTH_RATE_LIMITS,
@@ -32,8 +32,7 @@ export async function POST(request: Request) {
     if (!ipLimit.allowed) return authRateLimitResponse(ipLimit)
     if (!identityLimit.allowed) return authRateLimitResponse(identityLimit)
 
-    const auth = await createServerAuthActions()
-    const { data, error } = await runEmailVerification(auth, email, code)
+    const { data, error } = await runEmailVerification(email, code)
 
     if (error) {
       const status = getErrorStatus(error)
@@ -50,12 +49,13 @@ export async function POST(request: Request) {
 
     await clearIdentityFailures(email, AUTH_RATE_LIMITS.verifyIdentity)
 
-    if (!data?.user) {
+    if (!data?.session) {
       await clearAuthCookies()
-      return authJson({ error: 'InsForge no devolvió una sesión renovable.' }, 502)
+      return authJson({ error: 'Supabase no devolvió una sesión renovable.' }, 502)
     }
 
-    return authJson({ user: data.user })
+    await setSessionCookies(data.session)
+    return authJson({ user: data.session.user })
   } catch {
     return authJson({ error: 'La solicitud de verificación no es válida.' }, 400)
   }

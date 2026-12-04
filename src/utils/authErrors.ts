@@ -38,6 +38,17 @@ export function isAuthError(error: unknown) {
   return status === 401 || status === 403 || code === 'invalid_token' || code === 'unauthorized' || code === 'token_expired' || isAuthErrorMessage(message)
 }
 
+// Supabase Auth answers 400 (not 401) when a refresh token can no longer be used.
+const SUPABASE_INVALID_SESSION_CODES = new Set([
+  'refresh_token_not_found',
+  'refresh_token_already_used',
+  'session_not_found',
+  'session_expired',
+  'bad_jwt',
+  'user_not_found',
+  'user_banned',
+])
+
 export function isInvalidAuthSessionError(error: unknown) {
   const details = (error ?? {}) as AuthErrorLike & { code?: unknown }
   const status = getAuthErrorStatus(error)
@@ -46,6 +57,7 @@ export function isInvalidAuthSessionError(error: unknown) {
   const message = getAuthErrorMessage(error, '').toLowerCase()
 
   return (
+    SUPABASE_INVALID_SESSION_CODES.has(nativeCode.toLowerCase()) ||
     status === 401 ||
     status === 403 ||
     nativeCode === 'NO_SESSION' ||

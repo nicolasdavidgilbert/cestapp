@@ -1,4 +1,4 @@
-import { createServerClient, isInvalidSessionError } from '@/src/services/auth'
+import { isInvalidSessionError, refreshSupabaseSession } from '@/src/services/auth'
 import {
   nativeJson,
   nativeProviderError,
@@ -22,15 +22,15 @@ export async function POST(request: Request) {
   const ipLimit = await consumeIpRateLimit(request, AUTH_RATE_LIMITS.refreshIp)
   if (!ipLimit.allowed) return authRateLimitResponse(ipLimit)
 
-  const { data, error } = await createServerClient().auth.refreshSession({ refreshToken })
+  const { session: refreshed, error } = await refreshSupabaseSession(refreshToken)
   if (error) {
     return isInvalidSessionError(error)
       ? nativeJson({ error: 'La sesión ha caducado.' }, 401)
       : nativeProviderError(error, 'No se pudo renovar la sesión.')
   }
 
-  const session = toNativeAuthSession(data)
+  const session = toNativeAuthSession(refreshed)
   return session
     ? nativeJson(session)
-    : nativeJson({ error: 'InsForge no devolvió una sesión renovable.' }, 502)
+    : nativeJson({ error: 'Supabase no devolvió una sesión renovable.' }, 502)
 }

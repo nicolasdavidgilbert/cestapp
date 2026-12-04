@@ -1,6 +1,11 @@
-import { refreshAuth } from '@insforge/sdk/ssr'
-import { isTrustedAuthRequest } from '@/src/services/auth'
-import { INSFORGE_SSR_CONFIG } from '@/src/services/insforgeConfig'
+import {
+  clearAuthCookies,
+  getAuthCookies,
+  isInvalidSessionError,
+  isTrustedAuthRequest,
+  refreshSupabaseSession,
+  setSessionCookies,
+} from '@/src/services/auth'
 import { authJson } from '@/src/services/authResponse'
 import {
   AUTH_RATE_LIMITS,
@@ -16,8 +21,21 @@ export async function POST(request: Request) {
   const ipLimit = await consumeIpRateLimit(request, AUTH_RATE_LIMITS.refreshIp)
   if (!ipLimit.allowed) return authRateLimitResponse(ipLimit)
 
-  const result = await refreshAuth({ ...INSFORGE_SSR_CONFIG, request })
-  result.response.headers.set('Cache-Control', 'no-store, private')
-  result.response.headers.set('Pragma', 'no-cache')
-  return result.response
+  const { refreshToken } = await getAuthCookies()
+  if (!refreshToken || refreshToken.length > 8192) {
+    await clearAuthCookies()
+    return authJson({ error: 'No hay una sesión activa.' }, 401)
+  }
+
+  const { session, error } = await refreshSupabaseSession(refreshToken)
+  if (error || !session) {
+    if (!error || isInvalidSessionError(error)) {
+      await clearAuthCookies()
+      return authJson({ error: 'La sesión ha caducado.' }, 401)
+    }
+    return authJson({ error: 'No se pudo renovar la sesión.' }, 502)
+  }
+
+  await setSessionCookies(session)
+  return authJson({ user: session.user, accessToken: session.accessToken })
 }

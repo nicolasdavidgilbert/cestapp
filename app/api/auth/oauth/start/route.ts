@@ -1,11 +1,6 @@
 import { sanitizeRedirectPath } from '@/src/features/auth/services/redirectService'
-import {
-  createServerAuthActions,
-  getErrorMessage,
-  getErrorStatus,
-  getRequestOrigin,
-  setOAuthCookies,
-} from '@/src/services/auth'
+import { getRequestOrigin, setOAuthCookies } from '@/src/services/auth'
+import { createOAuthChallenge } from '@/src/services/supabaseAuthCore'
 import {
   AUTH_RATE_LIMITS,
   authRateLimitResponse,
@@ -14,7 +9,11 @@ import {
 import { readTrustedWebAuthJson } from '@/src/services/authRequest'
 import { authJson } from '@/src/services/authResponse'
 
-const supportedProviders = new Set(['google', 'github'])
+const supportedProviders = new Set(['google', 'github'] as const)
+
+function isSupportedProvider(provider: string): provider is 'google' | 'github' {
+  return supportedProviders.has(provider as 'google' | 'github')
+}
 
 export async function POST(request: Request) {
   try {
@@ -25,33 +24,20 @@ export async function POST(request: Request) {
     const provider = typeof body.provider === 'string' ? body.provider : ''
     const redirectPath = sanitizeRedirectPath(typeof body.redirect === 'string' ? body.redirect : null)
 
-    if (!supportedProviders.has(provider)) {
+    if (!isSupportedProvider(provider)) {
       return authJson({ error: 'Proveedor OAuth no permitido.' }, 400)
     }
 
     const ipLimit = await consumeIpRateLimit(request, AUTH_RATE_LIMITS.oauthStartIp)
     if (!ipLimit.allowed) return authRateLimitResponse(ipLimit)
 
-    const auth = await createServerAuthActions()
-    const { data, error } = await auth.signInWithOAuth(provider, {
-      redirectTo: new URL('/api/auth/oauth/callback', getRequestOrigin()).toString(),
-      skipBrowserRedirect: true,
-    })
+    const challenge = await createOAuthChallenge(
+      provider,
+      new URL('/api/auth/oauth/callback', getRequestOrigin()).toString(),
+    )
 
-    if (error) {
-      const status = getErrorStatus(error)
-      return authJson(
-        { error: getErrorMessage(error, 'No se pudo iniciar OAuth.') },
-        status >= 400 && status < 500 ? status : 502,
-      )
-    }
-
-    if (!data?.url || !data.codeVerifier) {
-      return authJson({ error: 'InsForge no devolvió un desafío OAuth válido.' }, 502)
-    }
-
-    await setOAuthCookies(data.codeVerifier, redirectPath)
-    return authJson({ url: data.url })
+    await setOAuthCookies(challenge.codeVerifier, redirectPath)
+    return authJson({ url: challenge.url })
   } catch {
     return authJson({ error: 'La solicitud OAuth no es válida.' }, 400)
   }

@@ -2,16 +2,16 @@ import type { NextConfig } from 'next'
 
 const isDevelopment = process.env.NODE_ENV === 'development'
 
-function getInsforgeOrigins() {
-  const configuredUrl = process.env.NEXT_PUBLIC_INSFORGE_URL
+function getSupabaseOrigins() {
+  const configuredUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
   if (!configuredUrl) {
-    throw new Error('NEXT_PUBLIC_INSFORGE_URL is required to build the security policy.')
+    throw new Error('NEXT_PUBLIC_SUPABASE_URL is required to build the security policy.')
   }
 
   const url = new URL(configuredUrl)
   const allowedProtocol = url.protocol === 'https:' || (isDevelopment && url.protocol === 'http:')
   if (!allowedProtocol || url.username || url.password) {
-    throw new Error('NEXT_PUBLIC_INSFORGE_URL must be a trusted HTTPS origin.')
+    throw new Error('NEXT_PUBLIC_SUPABASE_URL must be a trusted HTTPS origin.')
   }
 
   const websocketProtocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
@@ -21,15 +21,15 @@ function getInsforgeOrigins() {
   }
 }
 
-const insforgeOrigins = getInsforgeOrigins()
+const supabaseOrigins = getSupabaseOrigins()
 const contentSecurityPolicy = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isDevelopment ? " 'unsafe-eval'" : ''}`,
   "script-src-attr 'none'",
   "style-src 'self' 'unsafe-inline'",
-  `img-src 'self' data: blob: ${insforgeOrigins.http} https://lh3.googleusercontent.com https://avatars.githubusercontent.com`,
+  `img-src 'self' data: blob: ${supabaseOrigins.http} https://lh3.googleusercontent.com https://avatars.githubusercontent.com`,
   "font-src 'self' data:",
-  `connect-src 'self' ${insforgeOrigins.http} ${insforgeOrigins.websocket}${isDevelopment ? ' ws:' : ''}`,
+  `connect-src 'self' ${supabaseOrigins.http} ${supabaseOrigins.websocket}${isDevelopment ? ' ws:' : ''}`,
   "worker-src 'self' blob:",
   "child-src 'self' blob:",
   "manifest-src 'self'",

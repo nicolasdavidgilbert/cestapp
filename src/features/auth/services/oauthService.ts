@@ -1,6 +1,7 @@
 import { Capacitor, registerPlugin } from '@capacitor/core'
 import { Browser } from '@capacitor/browser'
 import type { NativeBrowserPlugin } from '@/src/features/auth/types'
+import { SUPABASE_AUTHORIZE_PATH, SUPABASE_URL } from '@/src/services/supabaseConfig'
 export { sanitizeRedirectPath } from '@/src/features/auth/services/redirectService'
 
 const NativeBrowser = registerPlugin<NativeBrowserPlugin>('NativeBrowser')
@@ -8,8 +9,6 @@ const NativeBrowser = registerPlugin<NativeBrowserPlugin>('NativeBrowser')
 export const CAPACITOR_APP_SCHEME = 'site.insforge.cestapp'
 export const OAUTH_REDIRECT_PATH_KEY = 'oauth_redirect_path'
 export const OAUTH_CODE_VERIFIER_KEY = 'oauth_code_verifier'
-const NATIVE_OAUTH_HOST = 'accounts.google.com'
-const NATIVE_OAUTH_PATH = '/o/oauth2/v2/auth'
 
 export function isNativeCapacitorApp() {
   try {
@@ -38,10 +37,11 @@ export function isExpectedNativeOAuthCallback(incomingUrl: URL) {
 export function isTrustedNativeOAuthUrl(rawUrl: string) {
   try {
     const url = new URL(rawUrl)
+    const supabaseHost = new URL(SUPABASE_URL).hostname
     return (
       url.protocol === 'https:' &&
-      url.hostname === NATIVE_OAUTH_HOST &&
-      url.pathname === NATIVE_OAUTH_PATH &&
+      url.hostname === supabaseHost &&
+      url.pathname === SUPABASE_AUTHORIZE_PATH &&
       !url.username &&
       !url.password &&
       !url.hash &&
@@ -60,7 +60,7 @@ export function canUseWebOAuth() {
 
 export async function openOAuthUrlInNativeBrowser(url: string) {
   if (!isTrustedNativeOAuthUrl(url)) {
-    throw new Error('InsForge devolvió una URL OAuth no autorizada.')
+    throw new Error('Supabase devolvió una URL OAuth no autorizada.')
   }
 
   const trustedUrl = new URL(url).toString()

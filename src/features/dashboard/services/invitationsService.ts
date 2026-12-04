@@ -1,10 +1,10 @@
-import { getInsforgeClient } from '@/src/services/insforge'
+import { getSupabaseClient } from '@/src/services/supabase'
 import type { AcceptedInvite } from '@/src/features/dashboard/types'
 import { getListChannel, publishRealtimeEvent, publishUserListsChanged } from '@/src/features/dashboard/services/realtimeService'
 import { firstRpcRow } from '@/src/utils/rpc'
 
 export function acceptListInvite(token: string) {
-  return getInsforgeClient().database.rpc('accept_list_invite', { invite_token: token })
+  return getSupabaseClient().rpc('accept_list_invite', { invite_token: token })
 }
 
 export function normalizeAcceptedInvite(data: unknown): AcceptedInvite | undefined {

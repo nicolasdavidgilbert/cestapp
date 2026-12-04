@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { App as CapacitorApp } from '@capacitor/app'
 import { useUser } from '@/src/store/UserContext'
-import { getInsforgeClient } from '@/src/services/insforge'
+import { createOAuthChallenge } from '@/src/services/supabaseAuthCore'
 import { AuthLayout } from '@/src/features/auth/components/AuthLayout'
 import { AuthFeedback, AuthSubmitButton } from '@/src/features/auth/components/AuthFeedback'
 import { AuthFieldIcon, GoogleIcon } from '@/src/features/auth/components/AuthIcons'
@@ -36,9 +36,9 @@ export default function SignInPage() {
       const nextRedirectPath = sanitizeRedirectPath(params.get('redirect'))
 
       setQueryState({
-        authStatus: params.get('insforge_status'),
-        authType: params.get('insforge_type'),
-        authError: params.get('insforge_error')?.slice(0, 300) ?? null,
+        authStatus: params.get('auth_status'),
+        authType: params.get('auth_type'),
+        authError: params.get('auth_error')?.slice(0, 300) ?? null,
         sessionExpired: params.get('session_expired') === '1',
         redirectPath: nextRedirectPath,
       })
@@ -62,8 +62,9 @@ export default function SignInPage() {
         return
       }
 
-      const oauthCode = incomingUrl.searchParams.get('insforge_code') ?? incomingUrl.searchParams.get('code')
-      const callbackError = incomingUrl.searchParams.get('insforge_error')
+      const oauthCode = incomingUrl.searchParams.get('code')
+      const callbackError =
+        incomingUrl.searchParams.get('error_description') ?? incomingUrl.searchParams.get('error')
       const codeVerifier =
         sessionStorage.getItem(OAUTH_CODE_VERIFIER_KEY) ?? localStorage.getItem(OAUTH_CODE_VERIFIER_KEY)
       const nextRedirect = sanitizeRedirectPath(
@@ -175,34 +176,26 @@ export default function SignInPage() {
     }
 
     sessionStorage.setItem(OAUTH_REDIRECT_PATH_KEY, redirectPath)
-    const { data, error } = await getInsforgeClient().auth.signInWithOAuth(provider, {
-      redirectTo: getNativeOAuthRedirectUrl(),
-      skipBrowserRedirect: true,
-    })
-
-    if (error) {
-      if (error.message === 'An unexpected error occurred during OAuth initialization') {
-        setError('OAuth no se pudo iniciar. Usa HTTPS o abre la app en localhost.')
-      } else {
-        setError(error.message)
-      }
+    if (provider !== 'google' && provider !== 'github') {
+      setError('Proveedor OAuth no permitido.')
       setLoading(false)
       return
     }
 
-    if (data?.codeVerifier) {
-      sessionStorage.setItem(OAUTH_CODE_VERIFIER_KEY, data.codeVerifier)
-      localStorage.setItem(OAUTH_CODE_VERIFIER_KEY, data.codeVerifier)
-    }
-
-    if (!data?.url) {
-      setError('No se pudo abrir Google OAuth.')
+    let challenge: { url: string; codeVerifier: string }
+    try {
+      challenge = await createOAuthChallenge(provider, getNativeOAuthRedirectUrl())
+    } catch {
+      setError('OAuth no se pudo iniciar. Inténtalo de nuevo.')
       setLoading(false)
       return
     }
+
+    sessionStorage.setItem(OAUTH_CODE_VERIFIER_KEY, challenge.codeVerifier)
+    localStorage.setItem(OAUTH_CODE_VERIFIER_KEY, challenge.codeVerifier)
 
     try {
-      await openOAuthUrlInNativeBrowser(data.url)
+      await openOAuthUrlInNativeBrowser(challenge.url)
     } catch {
       setError('No se pudo abrir Google OAuth. Revisa que el dispositivo tenga un navegador instalado y activo.')
       setLoading(false)

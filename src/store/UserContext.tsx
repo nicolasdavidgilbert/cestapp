@@ -2,26 +2,19 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import {
-  establishInsforgeSession,
-  getInsforgeClient,
-  refreshInsforgeSession,
-  replaceInsforgeClient,
-} from '@/src/services/insforge'
+  establishSupabaseSession,
+  getCurrentAccessToken,
+  refreshSupabaseClientSession,
+  replaceSupabaseClient,
+} from '@/src/services/supabase'
+import { updateUserProfile } from '@/src/services/supabaseAuthCore'
 import type { RefreshResult, ThemePreference, User, UserContextType, UserProfile, UserProviderProps } from '@/src/types/auth'
 import type { NativeSessionResult } from '@/src/features/auth/types'
 import {
-  ACCESS_TOKEN_COOKIE,
-  ACCESS_TOKEN_MAX_AGE_SECONDS,
-  REFRESH_TOKEN_COOKIE,
-  REFRESH_TOKEN_MAX_AGE_SECONDS,
   SESSION_REFRESH_INTERVAL_MS,
-  deleteCookie,
-  getAppOrigin,
   isAuthSessionError,
   isProtectedPath,
-  readCookie,
   redirectToLogin,
-  writeCookie,
 } from '@/src/features/auth/services/tokenStorage'
 import { isNativeCapacitorApp } from '@/src/features/auth/services/oauthService'
 import {
@@ -48,6 +41,14 @@ import {
 import { THEME_PREFERENCE_STORAGE_KEY, applyThemePreference, resolveThemePreference } from '@/src/features/auth/services/themePreference'
 
 const UserContext = createContext<UserContextType | null>(null)
+
+// APKs built before the NativeSession plugin talked to InsForge directly.
+// They cannot hold a Supabase session safely and must be updated.
+const OUTDATED_NATIVE_APP_ERROR = 'Actualiza Cesta++ desde la tienda para iniciar sesión.'
+
+function isOutdatedNativeApp() {
+  return isNativeCapacitorApp() && !canUseSecureNativeSession()
+}
 
 function getNativeErrorMessage(error: unknown, fallback: string) {
   if (error instanceof Error && error.message) return error.message
@@ -94,7 +95,7 @@ export function UserProvider({ children }: UserProviderProps) {
   }, [])
 
   const applyWebSession = useCallback((session: WebAuthSession) => {
-    if (!establishInsforgeSession()) return false
+    if (!establishSupabaseSession()) return false
 
     setUser(normalizeUser(session.user))
     setSessionUnavailable(false)
@@ -102,59 +103,24 @@ export function UserProvider({ children }: UserProviderProps) {
   }, [normalizeUser])
 
   const applyRefreshedWebSession = useCallback((session: WebRefreshSession) => {
-    refreshInsforgeSession(session.accessToken)
+    refreshSupabaseClientSession(session.accessToken)
     setUser(normalizeUser(session.user))
     setSessionUnavailable(false)
   }, [normalizeUser])
 
   const applySecureNativeSession = useCallback((session: NativeSessionResult, refreshed = false) => {
-    if (refreshed) refreshInsforgeSession(session.accessToken)
-    else establishInsforgeSession(session.accessToken)
+    if (refreshed) refreshSupabaseClientSession(session.accessToken)
+    else establishSupabaseSession(session.accessToken)
 
     setUser(normalizeUser(session.user))
     setSessionUnavailable(false)
   }, [normalizeUser])
 
-  // Compatibility path for APKs installed before NativeSession existed.
-  // New APKs migrate these cookies natively and never execute this path.
-  const persistLegacyNativeTokens = useCallback((accessToken?: string | null, refreshToken?: string | null) => {
-    const client = getInsforgeClient()
-    if (accessToken) {
-      writeCookie(ACCESS_TOKEN_COOKIE, accessToken, ACCESS_TOKEN_MAX_AGE_SECONDS)
-      client.getHttpClient().setAuthToken(accessToken)
-    }
-    if (refreshToken) {
-      writeCookie(REFRESH_TOKEN_COOKIE, refreshToken, REFRESH_TOKEN_MAX_AGE_SECONDS)
-      client.getHttpClient().setRefreshToken(refreshToken)
-    }
-  }, [])
-
-  const hydrateLegacyNativeTokens = useCallback(() => {
-    const accessToken = readCookie(ACCESS_TOKEN_COOKIE)
-    const refreshToken = readCookie(REFRESH_TOKEN_COOKIE)
-    const client = getInsforgeClient()
-    if (accessToken) client.getHttpClient().setAuthToken(accessToken)
-    if (refreshToken) client.getHttpClient().setRefreshToken(refreshToken)
-  }, [])
-
-  const clearLegacyNativeSession = useCallback(async () => {
-    await getInsforgeClient().auth.signOut()
-    deleteCookie(ACCESS_TOKEN_COOKIE)
-    deleteCookie(REFRESH_TOKEN_COOKIE)
-    replaceInsforgeClient()
-  }, [])
-
   const handleRefreshFailure = useCallback(async () => {
-    if (isNativeCapacitorApp()) {
-      if (canUseSecureNativeSession()) {
-        await clearNativeSecureSession().catch(() => undefined)
-        replaceInsforgeClient()
-      } else {
-        await clearLegacyNativeSession()
-      }
-    } else {
-      replaceInsforgeClient()
+    if (isNativeCapacitorApp() && canUseSecureNativeSession()) {
+      await clearNativeSecureSession().catch(() => undefined)
     }
+    replaceSupabaseClient()
 
     setUser(null)
     setSessionUnavailable(false)
@@ -163,7 +129,7 @@ export function UserProvider({ children }: UserProviderProps) {
       redirectedAfterRefreshFailureRef.current = true
       redirectToLogin()
     }
-  }, [clearLegacyNativeSession])
+  }, [])
 
   const refreshSecureNativeSession = useCallback(async (): Promise<RefreshResult> => {
     try {
@@ -185,36 +151,6 @@ export function UserProvider({ children }: UserProviderProps) {
     }
   }, [applySecureNativeSession, handleRefreshFailure])
 
-  const refreshLegacyNativeSession = useCallback(async (): Promise<RefreshResult> => {
-    try {
-      const client = getInsforgeClient()
-      const { data: refreshResponse, error } = await client.auth.refreshSession()
-      if (error || !refreshResponse?.accessToken) {
-        if (isAuthSessionError(error)) {
-          await handleRefreshFailure()
-          return { ok: false, reason: 'auth' }
-        }
-        setSessionUnavailable(true)
-        return { ok: false, reason: 'transient' }
-      }
-
-      persistLegacyNativeTokens(
-        refreshResponse.accessToken,
-        refreshResponse.refreshToken ?? readCookie(REFRESH_TOKEN_COOKIE),
-      )
-      if (refreshResponse.user) setUser(normalizeUser(refreshResponse.user))
-      setSessionUnavailable(false)
-      return { ok: true }
-    } catch (error) {
-      if (isAuthSessionError(error)) {
-        await handleRefreshFailure()
-        return { ok: false, reason: 'auth' }
-      }
-      setSessionUnavailable(true)
-      return { ok: false, reason: 'transient' }
-    }
-  }, [handleRefreshFailure, normalizeUser, persistLegacyNativeTokens])
-
   const refreshWebSession = useCallback(async (): Promise<RefreshResult> => {
     const result = await refreshSessionWeb()
     if (result.data?.user && result.data.accessToken) {
@@ -233,83 +169,39 @@ export function UserProvider({ children }: UserProviderProps) {
     if (refreshPromiseRef.current) return refreshPromiseRef.current
 
     const operation = (
-      isNativeCapacitorApp()
-        ? canUseSecureNativeSession()
+      isOutdatedNativeApp()
+        ? Promise.resolve<RefreshResult>({ ok: false, reason: 'auth' })
+        : isNativeCapacitorApp()
           ? refreshSecureNativeSession()
-          : refreshLegacyNativeSession()
-        : refreshWebSession()
+          : refreshWebSession()
     ).finally(() => {
       refreshPromiseRef.current = null
     })
 
     refreshPromiseRef.current = operation
     return operation
-  }, [refreshLegacyNativeSession, refreshSecureNativeSession, refreshWebSession])
+  }, [refreshSecureNativeSession, refreshWebSession])
 
   const checkUser = useCallback(async () => {
     redirectedAfterRefreshFailureRef.current = false
 
-    if (!isNativeCapacitorApp()) {
-      await refreshSession()
+    if (isOutdatedNativeApp()) {
+      setUser(null)
       setLoading(false)
       return
     }
 
-    if (canUseSecureNativeSession()) {
+    if (isNativeCapacitorApp()) {
       try {
         await migrateLegacyNativeSession()
       } catch {
         // A failed migration is followed by a normal secure-session check.
       }
-      await refreshSession()
-      setLoading(false)
-      return
     }
 
-    hydrateLegacyNativeTokens()
-    const client = getInsforgeClient()
-    const { data, error } = await client.auth.getCurrentUser()
-
-    if (!error && data?.user) {
-      setUser(normalizeUser(data.user))
-      setLoading(false)
-      return
-    }
-
-    if (error) {
-      await refreshSession()
-    } else {
-      setUser(null)
-    }
+    await refreshSession()
     setLoading(false)
-  }, [hydrateLegacyNativeTokens, normalizeUser, refreshSession])
-
-  useEffect(() => {
-    if (!isNativeCapacitorApp() || canUseSecureNativeSession()) return
-
-    const httpClient = getInsforgeClient().getHttpClient() as {
-      setAuthToken: (token: string | null) => void
-      setRefreshToken: (token: string | null) => void
-    }
-    const originalSetAuthToken = httpClient.setAuthToken.bind(httpClient)
-    const originalSetRefreshToken = httpClient.setRefreshToken.bind(httpClient)
-
-    httpClient.setAuthToken = (token: string | null) => {
-      originalSetAuthToken(token)
-      if (token) writeCookie(ACCESS_TOKEN_COOKIE, token, ACCESS_TOKEN_MAX_AGE_SECONDS)
-      else deleteCookie(ACCESS_TOKEN_COOKIE)
-    }
-    httpClient.setRefreshToken = (token: string | null) => {
-      originalSetRefreshToken(token)
-      if (token) writeCookie(REFRESH_TOKEN_COOKIE, token, REFRESH_TOKEN_MAX_AGE_SECONDS)
-      else deleteCookie(REFRESH_TOKEN_COOKIE)
-    }
-
-    return () => {
-      httpClient.setAuthToken = originalSetAuthToken
-      httpClient.setRefreshToken = originalSetRefreshToken
-    }
-  }, [])
+  }, [refreshSession])
 
   useEffect(() => {
     queueMicrotask(() => void checkUser())
@@ -351,13 +243,7 @@ export function UserProvider({ children }: UserProviderProps) {
         }
       }
 
-      const { data, error } = await getInsforgeClient().auth.signInWithPassword({ email, password })
-      if (error) return { error: error.message }
-      if (data?.user) {
-        persistLegacyNativeTokens(data.accessToken ?? null, data.refreshToken ?? null)
-        setUser(normalizeUser(data.user))
-      }
-      return {}
+      return { error: OUTDATED_NATIVE_APP_ERROR }
     }
 
     const result = await signInWeb(email, password)
@@ -383,15 +269,7 @@ export function UserProvider({ children }: UserProviderProps) {
         }
       }
 
-      const redirectTo = new URL('/sign-in', getAppOrigin()).toString()
-      const { data, error } = await getInsforgeClient().auth.signUp({ email, password, name, redirectTo })
-      if (error) return { error: error.message }
-      if (data?.requireEmailVerification) return { requireVerification: true }
-      if (data?.user) {
-        persistLegacyNativeTokens(data.accessToken ?? null, data.refreshToken ?? null)
-        setUser(normalizeUser(data.user))
-      }
-      return {}
+      return { error: OUTDATED_NATIVE_APP_ERROR }
     }
 
     const result = await signUpWeb(email, password, name)
@@ -414,13 +292,7 @@ export function UserProvider({ children }: UserProviderProps) {
         }
       }
 
-      const { data, error } = await getInsforgeClient().auth.verifyEmail({ email, otp: code })
-      if (error) return { error: error.message }
-      if (data?.user) {
-        persistLegacyNativeTokens(data.accessToken ?? null, data.refreshToken ?? null)
-        setUser(normalizeUser(data.user))
-      }
-      return {}
+      return { error: OUTDATED_NATIVE_APP_ERROR }
     }
 
     const result = await verifyEmailWeb(email, code)
@@ -441,13 +313,7 @@ export function UserProvider({ children }: UserProviderProps) {
       }
     }
 
-    const { data, error } = await getInsforgeClient().auth.exchangeOAuthCode(code, codeVerifier)
-    if (error) return { error: error.message }
-    if (data?.user) {
-      persistLegacyNativeTokens(data.accessToken ?? null, data.refreshToken ?? null)
-      setUser(normalizeUser(data.user))
-    }
-    return {}
+    return { error: OUTDATED_NATIVE_APP_ERROR }
   }
 
   const refreshUser = useCallback(async () => {
@@ -456,7 +322,12 @@ export function UserProvider({ children }: UserProviderProps) {
 
   const persistProfile = useCallback(async (profile: Record<string, unknown>) => {
     if (isNativeCapacitorApp()) {
-      const { error } = await getInsforgeClient().auth.setProfile(profile)
+      const session = await refreshSession()
+      const accessToken = getCurrentAccessToken()
+      if (!session.ok || !accessToken) {
+        return 'Tu sesión ha caducado. Inicia sesión de nuevo.'
+      }
+      const { error } = await updateUserProfile(accessToken, profile)
       return error?.message
     }
 
@@ -511,14 +382,11 @@ export function UserProvider({ children }: UserProviderProps) {
     if (isNativeCapacitorApp()) {
       if (canUseSecureNativeSession()) {
         await signOutNative().catch(() => clearNativeSecureSession())
-        replaceInsforgeClient()
-      } else {
-        await clearLegacyNativeSession()
       }
     } else {
       await signOutWeb()
-      replaceInsforgeClient()
     }
+    replaceSupabaseClient()
 
     setUser(null)
     setSessionUnavailable(false)

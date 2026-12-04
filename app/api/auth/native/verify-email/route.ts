@@ -1,4 +1,4 @@
-import { createServerClient, getErrorStatus } from '@/src/services/auth'
+import { getErrorStatus } from '@/src/services/auth'
 import {
   nativeJson,
   nativeProviderError,
@@ -30,7 +30,7 @@ export async function POST(request: Request) {
   if (!ipLimit.allowed) return authRateLimitResponse(ipLimit)
   if (!identityLimit.allowed) return authRateLimitResponse(identityLimit)
 
-  const { data, error } = await runEmailVerification(createServerClient().auth, email, code)
+  const { data, error } = await runEmailVerification(email, code)
   if (error) {
     const status = getErrorStatus(error)
     if (status >= 400 && status < 500) {
@@ -42,8 +42,8 @@ export async function POST(request: Request) {
 
   await clearIdentityFailures(email, AUTH_RATE_LIMITS.verifyIdentity)
 
-  const session = toNativeAuthSession(data)
+  const session = toNativeAuthSession(data?.session)
   return session
     ? nativeJson(session)
-    : nativeJson({ error: 'InsForge no devolvió una sesión renovable.' }, 502)
+    : nativeJson({ error: 'Supabase no devolvió una sesión renovable.' }, 502)
 }
