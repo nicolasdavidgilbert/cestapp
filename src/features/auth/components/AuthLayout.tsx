@@ -12,14 +12,9 @@ export function AuthLayout({ children, title, subtitle, marketing }: AuthLayoutP
       <div className="mx-auto flex min-h-screen w-full max-w-7xl flex-col items-center justify-center px-4 py-12">
         {/* Logo/Branding */}
         <Link href="/" className="group mb-12 flex items-center gap-3 transition-transform hover:scale-105 active:scale-95">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/icon.svg"
-            alt=""
-            width={48}
-            height={48}
-            className="size-12 rounded-2xl shadow-lg shadow-primary/20"
-          />
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-secondary to-secondary/80 text-2xl font-bold text-secondary-foreground shadow-lg shadow-secondary/20 ring-1 ring-border/20">
+            C+
+          </div>
           <span className="text-2xl font-bold tracking-tight text-foreground transition-colors group-hover:text-secondary">
             Cesta<span className="text-secondary">++</span>
           </span>
@@ -30,7 +25,7 @@ export function AuthLayout({ children, title, subtitle, marketing }: AuthLayoutP
           <section className="lg:col-span-6 xl:col-span-5">
             <div className="bg-muted backdrop-blur-2xl border border-border shadow-2xl rounded-[2.5rem] p-8 sm:p-10">
               <div className="mb-8">
-                <h1 className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl bg-clip-text text-transparent bg-linear-to-br from-foreground via-foreground/90 to-foreground/60">
+                <h1 className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl bg-clip-text text-transparent bg-gradient-to-br from-foreground via-foreground/90 to-foreground/60">
                   {title}
                 </h1>
                 <p className="mt-2 text-sm leading-6 text-muted-foreground">
@@ -52,7 +47,7 @@ export function AuthLayout({ children, title, subtitle, marketing }: AuthLayoutP
                   <span className="inline-flex rounded-full bg-secondary/10 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-secondary ring-1 ring-secondary/20">
                     Proxima generación
                   </span>
-                  <h2 className="text-4xl font-bold leading-[1.1] text-foreground bg-clip-text text-transparent bg-linear-to-br from-foreground via-foreground/90 to-foreground/60">
+                  <h2 className="text-4xl font-bold leading-[1.1] text-foreground bg-clip-text text-transparent bg-gradient-to-br from-foreground via-foreground/90 to-foreground/60">
                     Tu compra, <br />
                     mas inteligente que nunca.
                   </h2>

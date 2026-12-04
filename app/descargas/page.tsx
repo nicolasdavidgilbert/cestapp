@@ -72,7 +72,7 @@ export default function DownloadsPage() {
 
   return (
     <div className="relative min-h-screen text-foreground">
-      <SiteHeader accent="primary" />
+      <SiteHeader />
 
       <main className="mx-auto w-full max-w-7xl space-y-12 px-4 pt-32 pb-24 sm:px-6">
         <section className="space-y-3">

@@ -1,19 +1,7 @@
 import Link from 'next/link'
 
-type SiteHeaderProps = {
-  /** Colour of the "++" in the brand name: yellow everywhere except /descargas. */
-  accent?: 'secondary' | 'primary'
-}
-
-const accentClasses = {
-  secondary: { plus: 'text-secondary', hover: 'group-hover:text-secondary' },
-  primary: { plus: 'text-primary', hover: 'group-hover:text-primary' },
-} as const
-
 /** Public site header shared by the landing page and /descargas. */
-export function SiteHeader({ accent = 'secondary' }: SiteHeaderProps) {
-  const colors = accentClasses[accent]
-
+export function SiteHeader() {
   return (
     <header className="fixed top-0 z-50 w-full border-b border-border bg-background/80 backdrop-blur-xl">
       <div className="mx-auto flex h-20 w-full max-w-7xl items-center justify-between px-4 sm:px-6">
@@ -26,8 +14,8 @@ export function SiteHeader({ accent = 'secondary' }: SiteHeaderProps) {
             height={40}
             className="size-10 shadow-lg shadow-primary/20 rounded-xl"
           />
-          <span className={`text-xl font-bold tracking-tight text-foreground transition-colors ${colors.hover}`}>
-            Cesta<span className={colors.plus}>++</span>
+          <span className="text-xl font-bold tracking-tight text-foreground transition-colors group-hover:text-primary">
+            Cesta<span className="text-primary">++</span>
           </span>
         </Link>
 
