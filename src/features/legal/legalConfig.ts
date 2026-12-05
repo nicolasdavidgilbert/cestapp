@@ -23,7 +23,7 @@ export const MINIMUM_AGE = 14
 // exigiría además NIF y dirección.
 export const DATA_CONTROLLER = {
   name: 'Nicolás David Gilbert González',
-  contactEmail: 'contacto@cestapp.nicogilbert.es',
+  contactEmail: 'cestapp@nicogilbert.es',
 } as const
 
 /** Plazo máximo para borrar o anonimizar los datos tras pedir la baja. */
