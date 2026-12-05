@@ -18,7 +18,7 @@ export function PrimaryButton({ children, className, tone = 'secondary', ...prop
   const toneClass =
     tone === 'foreground'
       ? 'bg-foreground text-background'
-      : 'bg-gradient-to-br from-secondary to-secondary/80 text-secondary-foreground shadow-xl shadow-secondary/20'
+      : 'bg-linear-to-br from-secondary to-secondary/80 text-secondary-foreground shadow-xl shadow-secondary/20'
 
   return (
     <button

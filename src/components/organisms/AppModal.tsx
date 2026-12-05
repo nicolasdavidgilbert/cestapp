@@ -9,7 +9,7 @@ export function AppModal({ open, onClose, children, overlayClassName, panelClass
   return (
     <div
       className={cn(
-        'fixed inset-0 z-[60] flex items-center justify-center bg-background/80 backdrop-blur-md p-0 sm:p-6',
+        'fixed inset-0 z-60 flex items-center justify-center bg-background/80 backdrop-blur-md p-0 sm:p-6',
         overlayClassName
       )}
       onClick={onClose}
@@ -37,7 +37,7 @@ export function ModalHeader({
   closeButtonClassName,
 }: ModalHeaderProps) {
   return (
-    <div className={cn('flex items-center justify-between border-b border-border bg-foreground/[0.02] p-5 sm:p-8', className)}>
+    <div className={cn('flex items-center justify-between border-b border-border bg-foreground/2 p-5 sm:p-8', className)}>
       <div className="space-y-0.5 sm:space-y-1">
         <h2 className={cn('text-xl sm:text-2xl font-bold tracking-tight text-foreground leading-tight', titleClassName)}>{title}</h2>
         {subtitle && <p className="text-[10px] sm:text-xs font-medium uppercase tracking-widest text-muted-foreground">{subtitle}</p>}

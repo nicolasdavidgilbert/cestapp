@@ -91,7 +91,7 @@ export default function InvitePage() {
         ) : error ? (
           <div className="space-y-8">
             <div className="flex flex-col items-center gap-4">
-              <div className="h-16 w-16 flex items-center justify-center rounded-[1.5rem] bg-destructive/10 text-destructive ring-1 ring-destructive/20">
+              <div className="h-16 w-16 flex items-center justify-center rounded-3xl bg-destructive/10 text-destructive ring-1 ring-destructive/20">
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-8 h-8">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
                 </svg>

@@ -144,7 +144,7 @@ export default function DashboardPage() {
               {[0, 1, 2, 3].map((skeleton) => (
                 <div
                   key={skeleton}
-                  className="h-40 animate-pulse rounded-[2rem] border border-border bg-muted/20"
+                  className="h-40 animate-pulse rounded-4xl border border-border bg-muted/20"
                 />
               ))}
             </section>
@@ -176,7 +176,7 @@ export default function DashboardPage() {
         visible={!showCreateModal}
         ariaLabel="Crear lista nueva"
         onClick={() => setShowCreateModal(true)}
-        className="bottom-28 !z-[60]"
+        className="bottom-28 z-60!"
       />
 
       <CreateListModal

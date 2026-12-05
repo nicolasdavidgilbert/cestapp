@@ -6,7 +6,7 @@ export const DashboardListCard = memo(function DashboardListCard({ list }: Dashb
   return (
     <Link
       href={`/dashboard/${list.id}`}
-      className="group relative overflow-hidden rounded-[2rem] border border-border bg-muted/20 p-6 backdrop-blur-sm transition-all hover:bg-muted/40 hover:-translate-y-1 active:scale-[0.98]"
+      className="group relative overflow-hidden rounded-4xl border border-border bg-muted/20 p-6 backdrop-blur-sm transition-all hover:bg-muted/40 hover:-translate-y-1 active:scale-[0.98]"
     >
       <div className="flex items-start justify-between gap-4">
         <div className="space-y-1">

@@ -106,7 +106,7 @@ export function ProductEditorModal({
 
           <div className="space-y-3">
             {priceHistory.length === 0 ? (
-              <p className="py-12 text-center text-xs text-muted-foreground font-medium italic bg-muted/20 rounded-[2rem]">Sin registros históricos aún.</p>
+              <p className="py-12 text-center text-xs text-muted-foreground font-medium italic bg-muted/20 rounded-4xl">Sin registros históricos aún.</p>
             ) : (
               <div className="grid gap-3">
                 {priceHistory.map((entry) => (
@@ -114,7 +114,7 @@ export function ProductEditorModal({
                     key={entry.id}
                     className="flex flex-col gap-4 sm:flex-row sm:items-center justify-between rounded-2xl bg-muted/40 p-4 ring-1 ring-border/20 hover:bg-muted/60 transition-all"
                   >
-                    <div className="space-y-1 min-w-[140px]">
+                    <div className="space-y-1 min-w-35">
                       <p className="text-[10px] font-bold text-muted-foreground uppercase">Fecha de Registro</p>
                       <p className="text-xs font-bold text-foreground">
                         {new Date(entry.created_at).toLocaleDateString()} · {new Date(entry.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}

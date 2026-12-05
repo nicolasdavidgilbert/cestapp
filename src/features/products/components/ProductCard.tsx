@@ -5,7 +5,7 @@ export function ProductCard({ product, onOpen }: ProductCardProps) {
     <button
       type="button"
       onClick={() => onOpen(product)}
-      className="group relative flex flex-col items-start rounded-[2rem] border border-border bg-muted/20 p-6 text-left backdrop-blur-sm transition-all hover:bg-muted/40 hover:border-secondary/30 hover:-translate-y-1"
+      className="group relative flex flex-col items-start rounded-4xl border border-border bg-muted/20 p-6 text-left backdrop-blur-sm transition-all hover:bg-muted/40 hover:border-secondary/30 hover:-translate-y-1"
     >
       <div className="w-full flex items-start justify-between gap-4">
         <div className="space-y-1">

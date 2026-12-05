@@ -55,7 +55,7 @@ export function AuthSubmitButton({
       disabled={loading || disabled}
       className={cn(
         'group relative inline-flex w-full items-center justify-center overflow-hidden rounded-2xl px-4 py-4 text-sm font-bold text-secondary-foreground shadow-lg transition-all hover:scale-[1.02] active:scale-95 disabled:cursor-not-allowed disabled:opacity-60',
-        solid ? 'bg-secondary' : 'bg-gradient-to-br from-secondary to-secondary/80',
+        solid ? 'bg-secondary' : 'bg-linear-to-br from-secondary to-secondary/80',
         className,
       )}
       {...props}

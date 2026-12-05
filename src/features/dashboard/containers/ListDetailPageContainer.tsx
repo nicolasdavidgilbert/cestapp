@@ -527,17 +527,17 @@ export default function ListDetailPage() {
               </Link>
               <div className="space-y-2">
                 <div className="space-y-0.5">
-                  <h1 className="truncate text-2xl font-bold tracking-tight text-foreground sm:text-3xl bg-clip-text text-transparent bg-gradient-to-br from-foreground via-foreground/90 to-foreground/60">
+                  <h1 className="truncate text-2xl font-bold tracking-tight text-foreground sm:text-3xl bg-clip-text text-transparent bg-linear-to-br from-foreground via-foreground/90 to-foreground/60">
                     {list?.name || 'Cargando...'}
                   </h1>
                   <p className="text-xs text-muted-foreground font-medium tracking-tight sm:text-sm">Gestiona productos, cantidades y presupuesto.</p>
                 </div>
                 <div className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap">
-                  <div className="rounded-2xl border border-border bg-muted/20 px-2 py-2 backdrop-blur-sm sm:min-w-[130px] sm:px-3">
+                  <div className="rounded-2xl border border-border bg-muted/20 px-2 py-2 backdrop-blur-sm sm:min-w-32.5 sm:px-3">
                     <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-muted-foreground">Total</p>
                     <p className="text-sm font-black text-foreground sm:text-base">{total.toFixed(2)} <span className="text-[9px] font-bold text-secondary sm:text-[10px]">EUR</span></p>
                   </div>
-                  <div className="rounded-2xl border border-border bg-muted/20 px-2 py-2 backdrop-blur-sm sm:min-w-[130px] sm:px-3">
+                  <div className="rounded-2xl border border-border bg-muted/20 px-2 py-2 backdrop-blur-sm sm:min-w-32.5 sm:px-3">
                     <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-muted-foreground">Pendiente</p>
                     <p className="text-sm font-black text-foreground sm:text-base">{remainingTotal.toFixed(2)} <span className="text-[9px] font-bold text-secondary sm:text-[10px]">EUR</span></p>
                   </div>
@@ -549,15 +549,15 @@ export default function ListDetailPage() {
               </div>
             </div>
 
-            <div className="flex w-full flex-col gap-3 sm:w-auto sm:min-w-[250px]">
+            <div className="flex w-full flex-col gap-3 sm:w-auto sm:min-w-62.5">
               <div className="relative hidden overflow-hidden rounded-2xl border border-secondary/20 bg-secondary/5 p-4 backdrop-blur-md sm:block">
-                <div className="absolute inset-0 bg-gradient-to-br from-secondary/10 to-transparent opacity-50" />
+                <div className="absolute inset-0 bg-linear-to-br from-secondary/10 to-transparent opacity-50" />
                 <div className="relative space-y-1">
                   <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-secondary/80">En carrito</p>
                   <p className="text-2xl font-black text-foreground">{checkedTotal.toFixed(2)} <span className="text-xs font-bold text-secondary">EUR</span></p>
                   <div className="mt-2 w-full h-1 bg-muted/20 rounded-full overflow-hidden">
                     <div 
-                      className="h-full bg-gradient-to-r from-secondary to-secondary/80 transition-all duration-700 ease-out"
+                      className="h-full bg-linear-to-r from-secondary to-secondary/80 transition-all duration-700 ease-out"
                       style={{ width: `${progress}%` }}
                     />
                   </div>
@@ -567,7 +567,7 @@ export default function ListDetailPage() {
                 <div className="hidden sm:block">
                   <button
                     onClick={() => setShowAddProduct(true)}
-                    className="group relative flex w-full items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-br from-secondary to-secondary/80 px-4 py-3 text-xs font-bold uppercase tracking-widest text-secondary-foreground shadow-lg shadow-secondary/20 transition-all hover:scale-[1.01] active:scale-[0.98]"
+                    className="group relative flex w-full items-center justify-center overflow-hidden rounded-2xl bg-linear-to-br from-secondary to-secondary/80 px-4 py-3 text-xs font-bold uppercase tracking-widest text-secondary-foreground shadow-lg shadow-secondary/20 transition-all hover:scale-[1.01] active:scale-[0.98]"
                   >
                     <span className="absolute inset-0 bg-foreground/10 opacity-0 transition-opacity group-hover:opacity-100" />
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor" className="relative w-4 h-4 mr-2">
@@ -591,7 +591,7 @@ export default function ListDetailPage() {
                 onClick={() => setActiveTab(tab.id)}
                 className={`flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-3 py-2.5 text-[10px] sm:text-xs font-bold uppercase tracking-widest transition-all ${
                   activeTab === tab.id
-                    ? 'bg-gradient-to-br from-secondary to-secondary/80 text-secondary-foreground shadow-lg shadow-secondary/20'
+                    ? 'bg-linear-to-br from-secondary to-secondary/80 text-secondary-foreground shadow-lg shadow-secondary/20'
                     : 'text-muted-foreground hover:text-foreground hover:bg-muted/40'
                 }`}
               >
@@ -619,7 +619,7 @@ export default function ListDetailPage() {
           <div className="space-y-8">
             {uncheckedItems.length === 0 && checkedItems.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-20 text-center space-y-6">
-                <div className="h-24 w-24 flex items-center justify-center rounded-[2rem] bg-muted/20 text-muted-foreground ring-1 ring-border/20">
+                <div className="h-24 w-24 flex items-center justify-center rounded-4xl bg-muted/20 text-muted-foreground ring-1 ring-border/20">
                   <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1} stroke="currentColor" className="w-12 h-12">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 3h1.386c.51 0 .955.343 1.087.835l.383 1.437M7.5 14.25a3 3 0 00-3 3h15.75m-12.75-3h11.218c1.121-2.3 2.1-4.684 2.924-7.138a60.114 60.114 0 00-16.536-1.84M7.5 14.25L5.106 5.272M6 20.25a.75.75 0 11-1.5 0 .75.75 0 011.5 0zm12.75 0a.75.75 0 11-1.5 0 .75.75 0 011.5 0z" />
                   </svg>
@@ -631,7 +631,7 @@ export default function ListDetailPage() {
                 <div className="flex flex-col items-center gap-3">
                   <button
                     onClick={() => setShowAddProduct(true)}
-                    className="group relative inline-flex items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-br from-secondary to-secondary/80 px-8 py-4 text-base font-bold text-secondary-foreground shadow-xl shadow-secondary/20 transition-all hover:scale-[1.02] active:scale-95"
+                    className="group relative inline-flex items-center justify-center overflow-hidden rounded-2xl bg-linear-to-br from-secondary to-secondary/80 px-8 py-4 text-base font-bold text-secondary-foreground shadow-xl shadow-secondary/20 transition-all hover:scale-[1.02] active:scale-95"
                   >
                     <span className="absolute inset-0 bg-foreground/10 opacity-0 transition-opacity group-hover:opacity-100" />
                     Añadir mi primer producto
@@ -798,7 +798,7 @@ export default function ListDetailPage() {
                   {canManageMembers && (
                     <div className="space-y-4">
                       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                        <p className="text-xs text-muted-foreground max-w-[240px]">Envía un enlace rápido por WhatsApp o Telegram.</p>
+                        <p className="text-xs text-muted-foreground max-w-60">Envía un enlace rápido por WhatsApp o Telegram.</p>
                         <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto">
                           <select
                             value={inviteExpiry}
@@ -876,7 +876,7 @@ export default function ListDetailPage() {
           </div>
         ) : (
           <div className="flex flex-col items-center justify-center py-20 text-center space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-             <div className="h-24 w-24 flex items-center justify-center rounded-[2rem] bg-accent/60 text-accent-foreground ring-1 ring-accent/40">
+             <div className="h-24 w-24 flex items-center justify-center rounded-4xl bg-accent/60 text-accent-foreground ring-1 ring-accent/40">
               <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1} stroke="currentColor" className="w-12 h-12">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 6a7.5 7.5 0 107.5 7.5h-7.5V6z" />
                 <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 10.5H21A7.5 7.5 0 0013.5 3v7.5z" />

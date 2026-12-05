@@ -171,13 +171,13 @@ Hecho:
 
 Pendiente:
 
-- [ ] Probar en producción el login con contraseña (web y APK) y el login con Google en la web.
+- [x] Probado en producción el login con contraseña y con Google.
 - [ ] Confirmar que «Allow public access» está desactivado en Realtime settings.
 - [ ] Avisar a los usuarios: actualizar a la APK 1.2 e iniciar sesión una vez (mismas credenciales;
       las sesiones de InsForge dejan de valer).
-- [ ] Tras unos días sin incidencias: borrar `../cesta-migration-backup/.supabase-db-url` (contiene la
-      contraseña de la base de datos), valorar rotar esa contraseña y decidir qué hacer con InsForge
-      (`cestapp.insforge.site`) y con la copia local.
+- [x] Borrado `../cesta-migration-backup/.supabase-db-url` (contenía la contraseña de la base de datos).
+- [ ] Valorar rotar la contraseña de la base de datos, pausar InsForge (`cestapp.insforge.site`)
+      y decidir qué hacer con la copia local.
 - [ ] Opcional: quitar `@insforge/cli` de las dependencias de desarrollo y las variables
       `NEXT_PUBLIC_INSFORGE_*` de `.env.local`;
       borrar la cuenta «Prueba1» si no se usa; corregir los avisos heredados del asesor de Supabase.

@@ -20,14 +20,14 @@ export function CollectionPageHeader({
   onCreate,
 }: CollectionPageHeaderProps) {
   return (
-    <header className="flex min-h-[9rem] flex-col justify-between gap-6 sm:min-h-[9.5rem]">
+    <header className="flex min-h-36 flex-col justify-between gap-6 sm:min-h-38">
       <div className="space-y-1.5 px-1">
         {eyebrow && (
           <span className="text-[10px] font-bold uppercase tracking-[0.3em] text-secondary">
             {eyebrow}
           </span>
         )}
-        <h1 className="text-4xl font-bold tracking-tight text-foreground sm:text-5xl bg-clip-text text-transparent bg-gradient-to-br from-foreground via-foreground/90 to-foreground/60">
+        <h1 className="text-4xl font-bold tracking-tight text-foreground sm:text-5xl bg-clip-text text-transparent bg-linear-to-br from-foreground via-foreground/90 to-foreground/60">
           {title}
         </h1>
         {subtitle && (
@@ -55,7 +55,7 @@ export function CollectionPageHeader({
         <button
           type="button"
           onClick={onCreate}
-          className="hidden sm:flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-secondary to-secondary/80 text-secondary-foreground shadow-xl shadow-secondary/20 transition-all hover:scale-105 active:scale-95"
+          className="hidden sm:flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-linear-to-br from-secondary to-secondary/80 text-secondary-foreground shadow-xl shadow-secondary/20 transition-all hover:scale-105 active:scale-95"
           aria-label="Crear"
         >
           <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor" className="w-6 h-6">

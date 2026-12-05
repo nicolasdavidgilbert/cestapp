@@ -24,7 +24,7 @@ export function MeshBackground() {
 
       {/* Grid Pattern */}
       <div
-        className="absolute inset-x-0 top-0 h-full w-full bg-[size:40px_40px] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)]"
+        className="absolute inset-x-0 top-0 h-full w-full bg-size-[40px_40px] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)]"
         style={{
           backgroundImage:
             'linear-gradient(to right, color-mix(in srgb, var(--foreground) 2%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--foreground) 2%, transparent) 1px, transparent 1px)',

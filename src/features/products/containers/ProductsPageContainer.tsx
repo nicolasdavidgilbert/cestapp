@@ -328,7 +328,7 @@ export default function ProductsPage() {
         visible={!showCreateModal}
         ariaLabel="Crear producto nuevo"
         onClick={() => setShowCreateModal(true)}
-        className="bottom-28 !z-[60]"
+        className="bottom-28 z-60!"
       />
 
       <ProductCreateModal

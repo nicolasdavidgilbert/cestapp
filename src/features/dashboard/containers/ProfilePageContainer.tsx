@@ -48,7 +48,7 @@ export default function ProfilePage() {
         <div className="mx-auto w-full max-w-4xl space-y-6">
           <header className="space-y-6">
             <div className="space-y-1.5 px-1">
-              <h1 className="text-4xl font-bold tracking-tight text-foreground sm:text-5xl bg-clip-text text-transparent bg-gradient-to-br from-foreground via-foreground/90 to-foreground/60">
+              <h1 className="text-4xl font-bold tracking-tight text-foreground sm:text-5xl bg-clip-text text-transparent bg-linear-to-br from-foreground via-foreground/90 to-foreground/60">
                 Perfil
               </h1>
               <p className="max-w-2xl text-sm font-medium tracking-tight text-muted-foreground">
