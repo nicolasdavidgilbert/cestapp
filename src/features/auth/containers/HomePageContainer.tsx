@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { SiteHeader } from '@/src/components/organisms/SiteHeader'
 import { MeshBackground } from '@/src/features/auth/components/MeshBackground'
-import { ShoppingListPreview } from '@/src/features/auth/components/ShoppingListPreview'
+import { InteractiveListDemo } from '@/src/features/auth/components/InteractiveListDemo'
 import type { CapacitorWindow, IOSStandaloneNavigator } from '@/src/features/auth/types'
 
 const benefits = [
@@ -45,12 +45,6 @@ const workflowSteps = [
   'Revisa el historial de ahorros acumulados.',
 ]
 
-const previewList = [
-  { label: 'Leche semidesnatada', quantity: '2 ud', done: true },
-  { label: 'Huevos M (Docena)', quantity: '1 ud', done: true },
-  { label: 'Pasta integral', quantity: '3 paq', done: false },
-  { label: 'Tomate triturado', quantity: '4 lat', done: false },
-]
 
 export default function HomePage() {
   const router = useRouter()
@@ -128,7 +122,7 @@ export default function HomePage() {
           {/* Interactive Hero Preview */}
           <div className="relative">
             <div className="absolute inset-0 animate-pulse rounded-full bg-secondary/10 blur-[120px]" />
-            <ShoppingListPreview items={previewList} />
+            <InteractiveListDemo />
           </div>
         </section>
 
