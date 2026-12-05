@@ -55,6 +55,35 @@ export function parseVerifyEmailInput(body: Record<string, unknown>): ParsedInpu
     : { ok: true, value: { email, code } }
 }
 
+/** Same minimum as the Supabase Auth setting; checked first so a short password does not burn the code. */
+export const MIN_PASSWORD_LENGTH = 6
+
+export function parsePasswordResetRequestInput(body: Record<string, unknown>): ParsedInput<{
+  email: string
+}> {
+  const email = textField(body, 'email', true)
+  return !email || email.length > 320 || !email.includes('@')
+    ? { ok: false, error: 'Escribe un correo válido.' }
+    : { ok: true, value: { email } }
+}
+
+export function parsePasswordResetConfirmInput(body: Record<string, unknown>): ParsedInput<{
+  email: string
+  code: string
+  password: string
+}> {
+  const email = textField(body, 'email', true)
+  const code = textField(body, 'code', true)
+  const password = textField(body, 'password')
+  if (!email || email.length > 320 || !/^\d{6,10}$/.test(code)) {
+    return { ok: false, error: 'Correo y código (6 a 10 cifras) son obligatorios.' }
+  }
+  if (password.length < MIN_PASSWORD_LENGTH || password.length > 1024) {
+    return { ok: false, error: `La contraseña debe tener al menos ${MIN_PASSWORD_LENGTH} caracteres.` }
+  }
+  return { ok: true, value: { email, code, password } }
+}
+
 export function parseRefreshInput(body: Record<string, unknown>): ParsedInput<{
   refreshToken: string
 }> {

@@ -64,6 +64,16 @@ export function verifyEmailWeb(email: string, code: string) {
   return requestAuth<WebAuthSession>('/api/auth/verify-email', { email, code })
 }
 
+/** Works in the browser and inside the Android app: it creates no session. */
+export function requestPasswordResetWeb(email: string) {
+  return requestAuth<{ ok: true }>('/api/auth/password-reset/request', { email })
+}
+
+/** Sets the new password and signs the account out everywhere; sign in afterwards. */
+export function confirmPasswordResetWeb(email: string, code: string, password: string) {
+  return requestAuth<{ ok: true }>('/api/auth/password-reset/confirm', { email, code, password })
+}
+
 export function refreshSessionWeb() {
   return requestAuth<WebRefreshSession>('/api/auth/refresh')
 }

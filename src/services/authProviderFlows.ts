@@ -1,6 +1,6 @@
 import 'server-only'
 
-import type { AuthError } from '@supabase/supabase-js'
+import { AuthError } from '@supabase/supabase-js'
 import type { User } from '@/src/types/auth'
 import { createServerAuthClient } from '@/src/services/auth'
 import {
@@ -59,6 +59,64 @@ export async function runPasswordSignUp(input: {
     return { data: { requireEmailVerification: true }, error: null }
   }
   return { data: { user: session.user, session }, error: null }
+}
+
+/**
+ * Asks Supabase to email a recovery code. Supabase answers the same whether or
+ * not the account exists, so callers must not reveal the outcome either.
+ */
+export async function runPasswordResetRequest(email: string, redirectTo: string) {
+  const { error } = await createServerAuthClient().auth.resetPasswordForEmail(email, { redirectTo })
+  return { error }
+}
+
+export type PasswordResetConfirmResult =
+  | { ok: true }
+  | { ok: false; reason: 'invalid_code' | 'weak_password' | 'same_password' | 'provider'; error: AuthError }
+
+/**
+ * Checks the recovery code and sets the new password in one server call, then
+ * revokes every session of the account (including the short-lived recovery
+ * one). No session is handed to the caller: the client signs in again with the
+ * new password through the normal web or native route.
+ */
+export async function runPasswordResetConfirm(
+  email: string,
+  code: string,
+  password: string,
+): Promise<PasswordResetConfirmResult> {
+  const client = createServerAuthClient()
+  const verified = await client.auth.verifyOtp({ email, token: code, type: 'recovery' })
+  if (verified.error || !verified.data.session) {
+    // A Supabase outage is not the user's fault: do not count it as a wrong code.
+    const providerDown = (verified.error?.status ?? 400) >= 500
+    return {
+      ok: false,
+      reason: providerDown ? 'provider' : 'invalid_code',
+      error: verified.error ?? new AuthError('No recovery session', 400, 'otp_expired'),
+    }
+  }
+
+  const updated = await client.auth.updateUser({ password })
+  if (updated.error) {
+    // The code is already spent: drop the recovery session before answering.
+    await client.auth.signOut({ scope: 'local' }).catch(() => undefined)
+    const errorCode = updated.error.code
+    return {
+      ok: false,
+      reason:
+        errorCode === 'weak_password' ? 'weak_password' : errorCode === 'same_password' ? 'same_password' : 'provider',
+      error: updated.error,
+    }
+  }
+
+  // Sign out everywhere: other devices and the recovery session itself.
+  const signOut = await client.auth.signOut({ scope: 'global' }).catch((error: unknown) => ({ error }))
+  if (signOut.error) {
+    // The password is already changed; report it so the revocation can be retried by hand.
+    console.error('Password reset: global sign-out failed.', signOut.error instanceof AuthError ? signOut.error.status : 'unknown')
+  }
+  return { ok: true }
 }
 
 export async function runEmailVerification(email: string, code: string): Promise<ProviderAuthResult> {

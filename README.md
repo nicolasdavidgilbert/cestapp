@@ -25,6 +25,7 @@ Cesta++ resuelve 3 cosas:
 - `/` landing
 - `/sign-in` login
 - `/sign-up` registro + verificacion por codigo
+- `/recuperar-contrasena` nueva contraseña con codigo por correo (cierra todas las sesiones)
 - `/dashboard` listas propias/compartidas
 - `/dashboard/[id]` detalle de lista colaborativa
 - `/products` catalogo de productos + historial de precios

@@ -252,7 +252,7 @@ export default function SignInPage() {
           />
 
           <div className="flex items-center justify-end">
-            <Link href="#" className="text-xs font-medium text-muted-foreground hover:text-secondary transition-colors">
+            <Link href="/recuperar-contrasena" className="text-xs font-medium text-muted-foreground hover:text-secondary transition-colors">
               ¿Olvidaste tu contraseña?
             </Link>
           </div>
