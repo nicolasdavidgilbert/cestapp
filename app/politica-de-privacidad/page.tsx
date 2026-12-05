@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { pageMetadata } from '@/src/features/seo/pageMetadata'
 import Link from 'next/link'
 import { ControllerValue } from '@/src/features/legal/components/ControllerValue'
 import {
@@ -15,11 +16,12 @@ import {
   TERMS_PATH,
 } from '@/src/features/legal/legalConfig'
 
-export const metadata: Metadata = {
-  title: 'Política de privacidad - Cesta++',
+export const metadata: Metadata = pageMetadata({
+  title: 'Política de privacidad',
   description:
     'Qué datos personales trata Cesta++, para qué, con qué base legal, durante cuánto tiempo y cómo ejercer tus derechos.',
-}
+  path: '/politica-de-privacidad',
+})
 
 const contact = <a href={`mailto:${DATA_CONTROLLER.contactEmail}`}>{DATA_CONTROLLER.contactEmail}</a>
 

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { SiteFooter } from '@/src/components/organisms/SiteFooter'
@@ -49,7 +49,6 @@ const workflowSteps = [
 
 export default function HomePage() {
   const router = useRouter()
-  const [canRenderLanding, setCanRenderLanding] = useState(false)
 
   useEffect(() => {
     const isStandaloneDisplayMode =
@@ -67,17 +66,8 @@ export default function HomePage() {
 
     if (isAppEnvironment) {
       router.replace('/dashboard')
-      return
     }
-
-    queueMicrotask(() => {
-      setCanRenderLanding(true)
-    })
   }, [router])
-
-  if (!canRenderLanding) {
-    return null
-  }
 
   return (
     <div className="relative min-h-screen text-foreground selection:bg-secondary/30 selection:text-secondary-foreground">
@@ -97,7 +87,7 @@ export default function HomePage() {
               <h1 className="bg-linear-to-br from-foreground via-foreground/90 to-foreground/60 bg-clip-text text-6xl font-bold leading-[0.95] tracking-tighter text-transparent sm:text-7xl xl:text-8xl">
                 <span className="block">Organiza</span>
                 <span className="block">tu hogar</span>
-                <span className="mt-2 block text-secondary drop-shadow-[0_0_40px_rgba(250,204,21,0.25)]">sin stress.</span>
+                <span className="mt-2 block text-secondary drop-shadow-[0_0_40px_rgba(250,204,21,0.25)]">sin estrés.</span>
               </h1>
               <p className="max-w-xl text-lg leading-relaxed text-muted-foreground sm:text-xl">
                 Cesta++ centraliza tus listas, sincroniza a tu familia en tiempo real y guarda histórico de precios para ayudarte a ahorrar cada semana.

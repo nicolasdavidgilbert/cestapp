@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { pageMetadata } from '@/src/features/seo/pageMetadata'
 import Link from 'next/link'
 import { LegalDocument, type LegalSectionEntry } from '@/src/features/legal/components/LegalDocument'
 import {
@@ -10,10 +11,12 @@ import {
   TERMS_VERSION,
 } from '@/src/features/legal/legalConfig'
 
-export const metadata: Metadata = {
-  title: 'Términos de uso - Cesta++',
-  description: 'Condiciones para usar Cesta++, un proyecto personal, gratuito y sin ánimo de lucro.',
-}
+export const metadata: Metadata = pageMetadata({
+  title: 'Términos de uso',
+  description:
+    'Condiciones para usar Cesta++, un proyecto personal, gratuito y sin ánimo de lucro.',
+  path: '/terminos-de-uso',
+})
 
 const contact = <a href={`mailto:${DATA_CONTROLLER.contactEmail}`}>{DATA_CONTROLLER.contactEmail}</a>
 

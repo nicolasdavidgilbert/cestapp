@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { pageMetadata } from '@/src/features/seo/pageMetadata'
 import { SiteFooter } from '@/src/components/organisms/SiteFooter'
 import { SiteHeader } from '@/src/components/organisms/SiteHeader'
 import {
@@ -8,10 +9,11 @@ import {
   type AndroidReleaseStatus,
 } from '@/src/features/releases/androidReleases'
 
-export const metadata: Metadata = {
-  title: 'Descargas y versiones - Cesta++',
-  description: 'Descarga la app de Cesta++ para Android y consulta el historial de versiones.',
-}
+export const metadata: Metadata = pageMetadata({
+  title: 'Descargar la app para Android',
+  description: 'Descarga gratis la app de Cesta++ para Android (APK) y consulta las novedades de cada versión.',
+  path: '/descargas',
+})
 
 const statusStyles: Record<AndroidReleaseStatus, { label: string; className: string }> = {
   current: {

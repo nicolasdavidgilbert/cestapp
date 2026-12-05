@@ -3,15 +3,28 @@ import { Geist } from "next/font/google";
 import "./globals.css";
 import { UserProvider } from "@/src/store/UserContext";
 import { MeshBackground } from "@/src/features/auth/components/MeshBackground";
+import { SERVICE_URL } from "@/src/features/legal/legalConfig";
+import { HOME_DESCRIPTION, HOME_TITLE, SITE_NAME } from "@/src/features/seo/pageMetadata";
 
 const geistSans = Geist({
   subsets: ["latin"],
 });
 
 export const metadata: Metadata = {
-  title: "Cesta++ - Listas de la compra",
-  description: "Gestiona tus listas de la compra y productos",
-  applicationName: "Cesta++",
+  metadataBase: new URL(SERVICE_URL),
+  title: HOME_TITLE,
+  description: HOME_DESCRIPTION,
+  applicationName: SITE_NAME,
+  openGraph: {
+    type: "website",
+    locale: "es_ES",
+    siteName: SITE_NAME,
+    title: HOME_TITLE,
+    description: HOME_DESCRIPTION,
+  },
+  twitter: {
+    card: "summary_large_image",
+  },
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,

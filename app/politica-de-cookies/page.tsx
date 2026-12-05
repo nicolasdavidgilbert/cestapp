@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { pageMetadata } from '@/src/features/seo/pageMetadata'
 import Link from 'next/link'
 import {
   LegalDocument,
@@ -7,11 +8,12 @@ import {
 } from '@/src/features/legal/components/LegalDocument'
 import { COOKIE_POLICY_VERSION, PRIVACY_POLICY_PATH } from '@/src/features/legal/legalConfig'
 
-export const metadata: Metadata = {
-  title: 'Política de cookies - Cesta++',
+export const metadata: Metadata = pageMetadata({
+  title: 'Política de cookies',
   description:
     'Cookies y almacenamiento local que usa Cesta++. Todos son técnicos y necesarios para el servicio: no usamos analítica ni publicidad.',
-}
+  path: '/politica-de-cookies',
+})
 
 const cookieRows = [
   [
