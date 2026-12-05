@@ -24,9 +24,29 @@ export function LegalDocument({ title, intro, updatedOn, summary, sections }: Le
       <SiteHeader />
 
       <main className="mx-auto w-full max-w-7xl px-4 pt-32 pb-24 sm:px-6">
+        {/* Mobile: index always visible as a scrollable bar under the header */}
+        <nav
+          aria-label="Índice"
+          className="sticky top-20 z-40 -mx-4 mb-8 border-b border-border bg-background/90 px-4 py-3 backdrop-blur-xl sm:-mx-6 sm:px-6 lg:hidden"
+        >
+          <ol className="flex gap-2 overflow-x-auto pb-1 text-xs whitespace-nowrap">
+            {sections.map((section, index) => (
+              <li key={section.id}>
+                <a
+                  href={`#${section.id}`}
+                  className="inline-flex rounded-full border border-border bg-muted/30 px-3 py-1.5 font-medium text-muted-foreground transition-colors hover:text-foreground"
+                >
+                  {index + 1}. {section.title}
+                </a>
+              </li>
+            ))}
+          </ol>
+        </nav>
+
         <div className="grid gap-12 lg:grid-cols-12">
-          <aside className="lg:col-span-4 xl:col-span-3">
-            <nav aria-label="Índice" className="space-y-3 lg:sticky lg:top-28">
+          {/* Desktop: index fixed beside the text while scrolling */}
+          <aside className="hidden lg:col-span-4 lg:block xl:col-span-3">
+            <nav aria-label="Índice" className="sticky top-28 max-h-[calc(100svh-8rem)] space-y-3 overflow-y-auto">
               <p className="text-xs font-bold tracking-widest text-muted-foreground uppercase">Índice</p>
               <ol className="space-y-2 text-sm">
                 {sections.map((section, index) => (
@@ -55,7 +75,7 @@ export function LegalDocument({ title, intro, updatedOn, summary, sections }: Le
             {summary}
 
             {sections.map((section, index) => (
-              <section key={section.id} id={section.id} className="scroll-mt-28 space-y-4">
+              <section key={section.id} id={section.id} className="scroll-mt-40 space-y-4 lg:scroll-mt-28">
                 <h2 className="text-2xl font-bold">
                   {index + 1}. {section.title}
                 </h2>

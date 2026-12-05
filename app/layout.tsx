@@ -32,11 +32,11 @@ export default function RootLayout({
   return (
     <html lang="es" className="h-full antialiased">
       <body
-        className={`${geistSans.className} relative min-h-screen w-full overflow-x-hidden bg-background text-foreground selection:bg-secondary/30 selection:text-secondary-foreground`}
+        className={`${geistSans.className} relative min-h-screen w-full overflow-x-clip bg-background text-foreground selection:bg-secondary/30 selection:text-secondary-foreground`}
       >
         <MeshBackground />
         <UserProvider>
-          <div className="relative z-10 w-full overflow-x-hidden">
+          <div className="relative z-10 w-full overflow-x-clip">
             {children}
           </div>
         </UserProvider>
