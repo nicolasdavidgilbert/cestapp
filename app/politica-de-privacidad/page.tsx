@@ -4,10 +4,10 @@ import { ControllerValue } from '@/src/features/legal/components/ControllerValue
 import {
   LegalDocument,
   LegalTable,
-  Placeholder,
   type LegalSectionEntry,
 } from '@/src/features/legal/components/LegalDocument'
 import {
+  ACCOUNT_DELETION_DAYS,
   COOKIE_POLICY_PATH,
   DATA_CONTROLLER,
   PRIVACY_POLICY_VERSION,
@@ -20,10 +20,16 @@ export const metadata: Metadata = {
     'Qué datos personales trata Cesta++, para qué, con qué base legal, durante cuánto tiempo y cómo ejercer tus derechos.',
 }
 
-const contact = <ControllerValue value={DATA_CONTROLLER.contactEmail} />
+const contact = <a href={`mailto:${DATA_CONTROLLER.contactEmail}`}>{DATA_CONTROLLER.contactEmail}</a>
 
 const summaryRows = [
-  ['Responsable', <><ControllerValue value={DATA_CONTROLLER.name} />, titular de Cesta++.</>],
+  [
+    'Responsable',
+    <>
+      <ControllerValue value={DATA_CONTROLLER.name} />, titular de Cesta++, un proyecto personal sin ánimo de lucro.
+      Contacto: {contact}.
+    </>,
+  ],
   [
     'Finalidades',
     'Darte acceso a tu cuenta y a tus listas de la compra, compartirlas con quien elijas, proteger el servicio frente a abusos y, solo si lo aceptas, enviarte correos con novedades de la app.',
@@ -123,10 +129,12 @@ const sections: LegalSectionEntry[] = [
         </p>
         <ul>
           <li>Titular: <ControllerValue value={DATA_CONTROLLER.name} /></li>
-          <li>NIF: <ControllerValue value={DATA_CONTROLLER.taxId} /></li>
-          <li>Dirección postal: <ControllerValue value={DATA_CONTROLLER.address} /></li>
-          <li>Correo de contacto para privacidad: {contact}</li>
+          <li>Correo de contacto: {contact}</li>
         </ul>
+        <p>
+          Cesta++ es un proyecto personal y sin ánimo de lucro: es gratuito, no tiene publicidad, no
+          obtiene ingresos y no vende ni cede tus datos a nadie.
+        </p>
         <p>
           Cesta++ no ha designado un delegado de protección de datos porque no está obligada a ello.
           Para cualquier cuestión sobre privacidad escribe al correo indicado.
@@ -268,7 +276,7 @@ const sections: LegalSectionEntry[] = [
         <li>
           <strong>Cuenta, listas, productos y actividad:</strong> mientras tengas la cuenta. Si pides
           borrarla, eliminaremos o anonimizaremos tus datos en un plazo máximo de{' '}
-          <Placeholder>[PLAZO, p. ej. 30 días]</Placeholder>.
+          {ACCOUNT_DELETION_DAYS} días.
         </li>
         <li>
           <strong>Consentimiento de correos y su historial:</strong> mientras tengas la cuenta, para poder

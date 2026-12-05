@@ -1,12 +1,12 @@
 import Link from 'next/link'
-import { COOKIE_POLICY_PATH, PRIVACY_POLICY_PATH } from '@/src/features/legal/legalConfig'
+import { COOKIE_POLICY_PATH, DATA_CONTROLLER, PRIVACY_POLICY_PATH } from '@/src/features/legal/legalConfig'
 
 const footerLinks = [
   { href: '/descargas', label: 'Descargar app Android' },
   { href: PRIVACY_POLICY_PATH, label: 'Privacidad' },
   { href: COOKIE_POLICY_PATH, label: 'Cookies' },
   { href: '#', label: 'Términos' },
-  { href: '#', label: 'Contacto' },
+  { href: `mailto:${DATA_CONTROLLER.contactEmail}`, label: 'Contacto' },
 ] as const
 
 /** Public site footer shared by the landing page, /descargas and the legal pages. */
@@ -21,9 +21,15 @@ export function SiteFooter() {
           <ul className="flex flex-wrap justify-center gap-x-8 gap-y-3 text-xs font-medium text-muted-foreground">
             {footerLinks.map((link) => (
               <li key={link.label}>
-                <Link href={link.href} className="transition-colors hover:text-foreground">
-                  {link.label}
-                </Link>
+                {link.href.startsWith('mailto:') ? (
+                  <a href={link.href} className="transition-colors hover:text-foreground">
+                    {link.label}
+                  </a>
+                ) : (
+                  <Link href={link.href} className="transition-colors hover:text-foreground">
+                    {link.label}
+                  </Link>
+                )}
               </li>
             ))}
           </ul>

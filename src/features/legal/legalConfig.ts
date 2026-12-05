@@ -12,15 +12,17 @@ export const COOKIE_POLICY_VERSION = '2026-12-05'
 export const PRIVACY_POLICY_PATH = '/politica-de-privacidad'
 export const COOKIE_POLICY_PATH = '/politica-de-cookies'
 
-// TODO(propietario): sustituye los marcadores por los datos reales del
-// responsable antes de publicar. La dirección no-reply no sirve para ejercer
-// derechos: indica un buzón que alguien lea.
+// Cesta++ es un proyecto personal sin ánimo de lucro (sin ingresos ni
+// publicidad), así que basta con identificar al responsable y un correo de
+// contacto (art. 13 RGPD). Si algún día hubiera actividad económica, la LSSI
+// exigiría además NIF y dirección.
 export const DATA_CONTROLLER = {
-  name: '[NOMBRE DEL RESPONSABLE]',
-  taxId: '[NIF]',
-  address: '[DIRECCIÓN POSTAL]',
-  contactEmail: '[CORREO DE CONTACTO PARA PRIVACIDAD]',
+  name: 'Nicolás David Gilbert González',
+  contactEmail: 'contacto@cestapp.nicogilbert.es',
 } as const
+
+/** Plazo máximo para borrar o anonimizar los datos tras pedir la baja. */
+export const ACCOUNT_DELETION_DAYS = 30
 
 export const SERVICE_URL = 'https://cestapp.nicogilbert.es'
 
