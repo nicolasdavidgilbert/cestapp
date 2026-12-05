@@ -32,10 +32,30 @@ export const MIN_ANDROID_VERSION = 'Android 7.0 (API 24)'
 
 export const androidReleases: AndroidRelease[] = [
   {
+    versionName: '1.3',
+    versionCode: 4,
+    releasedOn: '2026-12-05',
+    status: 'current',
+    server: 'cestapp.nicogilbert.es',
+    changes: [
+      'Al registrarte desde la app puedes elegir si quieres recibir correos con novedades (desmarcado por defecto).',
+      'Nuevas páginas de Política de privacidad y Política de cookies.',
+      'Puedes eliminar tu cuenta desde Perfil, con 30 días para cancelarlo.',
+      'Se instala encima de la 1.2 sin perder datos ni tener que volver a iniciar sesión.',
+    ],
+    download: {
+      url: 'https://github.com/nicolasdavidgilbert/cestapp/releases/download/android-v1.3/cesta-1.3.apk',
+      fileName: 'cesta-1.3.apk',
+      sizeBytes: 3_243_522,
+      sha256: '1c85fc273efd8e1c7e8297146ac067912c6281e3d636297b4a42af8d7aee61fd',
+    },
+  },
+  {
     versionName: '1.2',
     versionCode: 3,
     releasedOn: '2026-12-04',
-    status: 'current',
+    status: 'supported',
+    statusNote: 'Sigue funcionando, pero al registrarte desde ella no se guarda la elección sobre los correos de novedades. Recomendamos la 1.3.',
     server: 'cestapp.nicogilbert.es',
     changes: [
       'Conecta con el nuevo servidor de Cesta++ en cestapp.nicogilbert.es.',
@@ -55,7 +75,7 @@ export const androidReleases: AndroidRelease[] = [
     versionCode: 2,
     releasedOn: '2026-12-04',
     status: 'unsupported',
-    statusNote: 'Apuntaba a un servidor provisional que ya no admite el inicio de sesión. Instala la 1.2.',
+    statusNote: 'Apuntaba a un servidor provisional que ya no admite el inicio de sesión. Instala la última versión.',
     server: 'cestapp-kappa.vercel.app',
     changes: [
       'Primera versión sobre el nuevo backend (Supabase) alojado en Vercel.',
@@ -67,7 +87,7 @@ export const androidReleases: AndroidRelease[] = [
     versionCode: 1,
     releasedOn: '2026-08-15',
     status: 'unsupported',
-    statusNote: 'Conectaba con el servidor antiguo, que se ha retirado. Instala la 1.2: conserva tus listas.',
+    statusNote: 'Conectaba con el servidor antiguo, que se ha retirado. Instala la última versión: conserva tus listas.',
     server: 'cestapp.insforge.site',
     changes: [
       'Primera versión de Cesta++ para Android.',

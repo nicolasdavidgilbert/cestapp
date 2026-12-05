@@ -140,7 +140,13 @@ export default function DownloadsPage() {
                 </div>
 
                 {release.statusNote ? (
-                  <p className="rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">
+                  <p
+                    className={
+                      release.status === 'unsupported'
+                        ? 'rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive'
+                        : 'rounded-xl bg-muted/50 px-4 py-3 text-sm text-muted-foreground'
+                    }
+                  >
                     {release.statusNote}
                   </p>
                 ) : null}

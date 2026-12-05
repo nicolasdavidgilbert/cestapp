@@ -5,7 +5,6 @@ const footerLinks = [
   { href: '/descargas', label: 'Descargar app Android' },
   { href: PRIVACY_POLICY_PATH, label: 'Privacidad' },
   { href: COOKIE_POLICY_PATH, label: 'Cookies' },
-  { href: '#', label: 'Términos' },
   { href: `mailto:${DATA_CONTROLLER.contactEmail}`, label: 'Contacto' },
 ] as const
 
