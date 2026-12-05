@@ -72,6 +72,12 @@ public class NativeSessionPlugin extends Plugin {
         put(body, "email", email);
         put(body, "password", password);
         put(body, "name", name);
+        // Opt-in to update emails: only an explicit true subscribes the account.
+        try {
+            body.put("updateEmailsOptIn", Boolean.TRUE.equals(call.getBoolean("updateEmailsOptIn", false)));
+        } catch (Exception ignored) {
+            // JSONObject accepts booleans; this cannot fail.
+        }
         executeSessionRequest(call, "/api/auth/native/sign-up", body, true);
     }
 

@@ -8,7 +8,7 @@ import {
   replaceSupabaseClient,
 } from '@/src/services/supabase'
 import { updateUserProfile } from '@/src/services/supabaseAuthCore'
-import type { RefreshResult, ThemePreference, User, UserContextType, UserProfile, UserProviderProps } from '@/src/types/auth'
+import type { RefreshResult, SignUpOptions, ThemePreference, User, UserContextType, UserProfile, UserProviderProps } from '@/src/types/auth'
 import type { NativeSessionResult } from '@/src/features/auth/types'
 import {
   SESSION_REFRESH_INTERVAL_MS,
@@ -254,11 +254,12 @@ export function UserProvider({ children }: UserProviderProps) {
     return {}
   }
 
-  async function signUp(email: string, password: string, name: string) {
+  async function signUp(email: string, password: string, name: string, options: SignUpOptions = {}) {
+    const updateEmailsOptIn = options.updateEmailsOptIn === true
     if (isNativeCapacitorApp()) {
       if (canUseSecureNativeSession()) {
         try {
-          const result = await signUpNative(email, password, name)
+          const result = await signUpNative(email, password, name, updateEmailsOptIn)
           if (result.requireVerification) return { requireVerification: true }
           if (result.accessToken && result.user) {
             applySecureNativeSession({ accessToken: result.accessToken, user: result.user })
@@ -272,7 +273,7 @@ export function UserProvider({ children }: UserProviderProps) {
       return { error: OUTDATED_NATIVE_APP_ERROR }
     }
 
-    const result = await signUpWeb(email, password, name)
+    const result = await signUpWeb(email, password, name, updateEmailsOptIn)
     if (!result.data) return { error: result.error }
     if (result.data.requireVerification) return { requireVerification: true }
     if (!applyWebSession(result.data)) {

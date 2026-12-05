@@ -10,6 +10,7 @@ import { AuthFieldIcon } from '@/src/features/auth/components/AuthIcons'
 import { PremiumInput } from '@/src/features/auth/components/PremiumInput'
 import { ShoppingListPreview } from '@/src/features/auth/components/ShoppingListPreview'
 import { sanitizeRedirectPath } from '@/src/features/auth/services/redirectService'
+import { COOKIE_POLICY_PATH, PRIVACY_POLICY_PATH } from '@/src/features/legal/legalConfig'
 
 // Supabase lets the email OTP length be configured between 6 and 10 digits.
 const MIN_CODE_LENGTH = 6
@@ -36,6 +37,8 @@ export default function SignUpPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [name, setName] = useState('')
+  // Opt-in: unchecked by default (RGPD art. 7, LSSI art. 21).
+  const [updateEmailsOptIn, setUpdateEmailsOptIn] = useState(false)
   const [code, setCode] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
@@ -48,7 +51,7 @@ export default function SignUpPage() {
     setError('')
     setLoading(true)
 
-    const result = await signUp(email, password, name)
+    const result = await signUp(email, password, name, { updateEmailsOptIn })
     if (result.error) {
       setError(result.error)
       setLoading(false)
@@ -155,7 +158,35 @@ export default function SignUpPage() {
               icon={<AuthFieldIcon type="password" />}
             />
 
+            <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-border bg-muted/20 p-4 text-sm text-muted-foreground transition-colors hover:bg-muted/40">
+              <input
+                type="checkbox"
+                name="updateEmailsOptIn"
+                checked={updateEmailsOptIn}
+                onChange={(e) => setUpdateEmailsOptIn(e.target.checked)}
+                className="mt-0.5 size-4 shrink-0 accent-secondary"
+              />
+              <span>
+                Quiero recibir correos con novedades de Cesta++. Es opcional y puedes darte de baja cuando
+                quieras desde tu perfil.
+              </span>
+            </label>
+
             <AuthSubmitButton loading={loading} idleLabel="Crear Cuenta" loadingLabel="Creando cuenta..." />
+
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              Al crear la cuenta, el responsable de Cesta++ tratará tu nombre y tu correo para prestarte el
+              servicio. No los cedemos a terceros salvo a los proveedores técnicos que lo hacen posible.
+              Puedes ejercer tus derechos de acceso, rectificación, supresión y demás como se indica en la{' '}
+              <Link href={PRIVACY_POLICY_PATH} className="font-semibold text-secondary hover:underline">
+                Política de privacidad
+              </Link>{' '}
+              y consultar la{' '}
+              <Link href={COOKIE_POLICY_PATH} className="font-semibold text-secondary hover:underline">
+                Política de cookies
+              </Link>
+              .
+            </p>
           </form>
         ) : (
           <form onSubmit={handleVerify} className="space-y-6">

@@ -22,7 +22,7 @@ export async function POST(request: Request) {
     if (!prepared.ok) return prepared.response
     const input = parseSignUpInput(prepared.body)
     if (!input.ok) return authJson({ error: input.error }, 400)
-    const { email, password, name } = input.value
+    const { email, password, name, updateEmailsOptIn } = input.value
 
     const [ipLimit, identityLimit] = await Promise.all([
       consumeIpRateLimit(request, AUTH_RATE_LIMITS.signUpIp),
@@ -35,6 +35,7 @@ export async function POST(request: Request) {
       email,
       password,
       name,
+      updateEmailsOptIn,
       redirectTo: new URL('/sign-in', getRequestOrigin()).toString(),
     })
 

@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import MobileDashboardNav from '@/src/layout/MobileDashboardNav'
+import { EmailPreferencesSection } from '@/src/features/dashboard/components/profile/EmailPreferencesSection'
 import { ProfileForm } from '@/src/features/dashboard/components/profile/ProfileForm'
 import { Toast } from '@/src/components/atoms/Toast'
 import { ProtectedPageLoader } from '@/src/components/atoms/AsyncPageState'
@@ -109,6 +110,8 @@ export default function ProfilePage() {
                   )}
                 </div>
               </section>
+
+              <EmailPreferencesSection userId={user.id} />
             </div>
 
             <div className="lg:col-span-2 space-y-6 lg:space-y-8">

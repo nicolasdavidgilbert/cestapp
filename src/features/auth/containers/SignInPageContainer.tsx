@@ -12,6 +12,7 @@ import { AuthFieldIcon, GoogleIcon } from '@/src/features/auth/components/AuthIc
 import { PremiumInput } from '@/src/features/auth/components/PremiumInput'
 import type { SignInQueryState } from '@/src/features/auth/types'
 import { startOAuthWeb } from '@/src/features/auth/services/webAuthService'
+import { PRIVACY_POLICY_PATH } from '@/src/features/legal/legalConfig'
 import { OAUTH_CODE_VERIFIER_KEY, OAUTH_REDIRECT_PATH_KEY, canUseWebOAuth, closeOAuthBrowser, getNativeOAuthRedirectUrl, isExpectedNativeOAuthCallback, isNativeCapacitorApp, openOAuthUrlInNativeBrowser, sanitizeRedirectPath } from '@/src/features/auth/services/oauthService'
 
 export default function SignInPage() {
@@ -277,6 +278,14 @@ export default function SignInPage() {
           <GoogleIcon />
           Google
         </button>
+
+        <p className="text-center text-xs leading-relaxed text-muted-foreground">
+          Si entras con Google por primera vez se creará tu cuenta, según la{' '}
+          <Link href={PRIVACY_POLICY_PATH} className="font-semibold text-secondary hover:underline">
+            Política de privacidad
+          </Link>
+          . No recibirás correos de novedades salvo que los actives en tu perfil.
+        </p>
 
         <p className="text-center text-sm text-muted-foreground">
           ¿No tienes cuenta?{' '}

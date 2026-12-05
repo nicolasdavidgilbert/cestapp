@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { SiteFooter } from '@/src/components/organisms/SiteFooter'
 import { SiteHeader } from '@/src/components/organisms/SiteHeader'
 import { MeshBackground } from '@/src/features/auth/components/MeshBackground'
 import { InteractiveListDemo } from '@/src/features/auth/components/InteractiveListDemo'
@@ -187,20 +188,7 @@ export default function HomePage() {
         </section>
       </main>
 
-      {/* Footer */}
-      <footer className="border-t border-border py-12">
-        <div className="container mx-auto px-6 flex flex-col items-center justify-between gap-6 sm:flex-row">
-          <p className="text-xs text-muted-foreground">
-            © 2026 Cesta++. Todos los derechos reservados.
-          </p>
-          <div className="flex gap-8 text-xs font-medium text-muted-foreground">
-            <Link href="/descargas" className="hover:text-foreground transition-colors">Descargar app Android</Link>
-            <Link href="#" className="hover:text-foreground transition-colors">Privacidad</Link>
-            <Link href="#" className="hover:text-foreground transition-colors">Términos</Link>
-            <Link href="#" className="hover:text-foreground transition-colors">Contacto</Link>
-          </div>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
   )
 }

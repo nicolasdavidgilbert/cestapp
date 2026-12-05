@@ -41,7 +41,12 @@ export type NativeSignUpResult = Partial<NativeSessionResult> & {
 export type NativeSessionPlugin = {
   migrateLegacySession: () => Promise<{ migrated: boolean }>
   signIn: (options: { email: string; password: string }) => Promise<NativeSessionResult>
-  signUp: (options: { email: string; password: string; name: string }) => Promise<NativeSignUpResult>
+  signUp: (options: {
+    email: string
+    password: string
+    name: string
+    updateEmailsOptIn?: boolean
+  }) => Promise<NativeSignUpResult>
   verifyEmail: (options: { email: string; code: string }) => Promise<NativeSessionResult>
   exchangeOAuthCode: (options: { code: string; codeVerifier: string }) => Promise<NativeSessionResult>
   refreshSession: () => Promise<NativeSessionResult>

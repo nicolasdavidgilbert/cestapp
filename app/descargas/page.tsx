@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { SiteFooter } from '@/src/components/organisms/SiteFooter'
 import { SiteHeader } from '@/src/components/organisms/SiteHeader'
 import {
   MIN_ANDROID_VERSION,
@@ -167,6 +168,8 @@ export default function DownloadsPage() {
           </ol>
         </section>
       </main>
+
+      <SiteFooter />
     </div>
   )
 }
