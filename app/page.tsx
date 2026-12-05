@@ -12,15 +12,29 @@ const appRedirectScript = `(function(){try{var w=window,c=w.Capacitor,s=(w.match
 
 const structuredData = {
   '@context': 'https://schema.org',
-  '@type': 'WebApplication',
-  name: SITE_NAME,
-  url: SERVICE_URL,
-  description: HOME_DESCRIPTION,
-  applicationCategory: 'LifestyleApplication',
-  operatingSystem: 'Web, Android',
-  inLanguage: 'es',
-  isAccessibleForFree: true,
-  offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' },
+  '@graph': [
+    {
+      // Nombre del sitio que muestra Google en los resultados.
+      '@type': 'WebSite',
+      '@id': `${SERVICE_URL}/#website`,
+      name: SITE_NAME,
+      alternateName: ['Cesta Plus Plus', 'CestApp'],
+      url: SERVICE_URL,
+      inLanguage: 'es',
+    },
+    {
+      '@type': 'WebApplication',
+      '@id': `${SERVICE_URL}/#app`,
+      name: SITE_NAME,
+      url: SERVICE_URL,
+      description: HOME_DESCRIPTION,
+      applicationCategory: 'LifestyleApplication',
+      operatingSystem: 'Web, Android',
+      inLanguage: 'es',
+      isAccessibleForFree: true,
+      offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' },
+    },
+  ],
 }
 
 export default function Page() {

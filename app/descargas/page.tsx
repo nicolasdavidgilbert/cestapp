@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
-import { pageMetadata } from '@/src/features/seo/pageMetadata'
+import { SERVICE_URL } from '@/src/features/legal/legalConfig'
+import { SITE_NAME, pageMetadata } from '@/src/features/seo/pageMetadata'
 import { SiteFooter } from '@/src/components/organisms/SiteFooter'
 import { SiteHeader } from '@/src/components/organisms/SiteHeader'
 import {
@@ -73,13 +74,37 @@ function DownloadButton({ release }: { release: AndroidRelease }) {
 export default function DownloadsPage() {
   const current = androidReleases.find((release) => release.status === 'current')
 
+  // Ficha de la app para buscadores: versión actual, descarga y precio.
+  const structuredData = current && {
+    '@context': 'https://schema.org',
+    '@type': 'MobileApplication',
+    name: SITE_NAME,
+    operatingSystem: `Android (${MIN_ANDROID_VERSION} o superior)`,
+    applicationCategory: 'LifestyleApplication',
+    softwareVersion: current.versionName,
+    datePublished: current.releasedOn,
+    inLanguage: 'es',
+    url: `${SERVICE_URL}/descargas`,
+    ...(current.download
+      ? { downloadUrl: current.download.url, fileSize: `${(current.download.sizeBytes / 1_000_000).toFixed(1)} MB` }
+      : {}),
+    isAccessibleForFree: true,
+    offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' },
+  }
+
   return (
     <div className="relative min-h-screen text-foreground">
+      {structuredData && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, '\\u003c') }}
+        />
+      )}
       <SiteHeader accent="primary" />
 
       <main className="mx-auto w-full max-w-7xl space-y-12 px-4 pt-32 pb-24 sm:px-6">
         <section className="space-y-3">
-          <h1 className="text-4xl font-bold tracking-tight sm:text-5xl">Descargas y versiones</h1>
+          <h1 className="text-4xl font-bold tracking-tight sm:text-5xl">Descarga Cesta++ para Android</h1>
           <p className="max-w-2xl text-muted-foreground">
             Cesta++ para Android se distribuye como APK. Aquí tienes la versión actual y el historial
             de cambios. También puedes usar Cesta++ desde el navegador sin instalar nada.

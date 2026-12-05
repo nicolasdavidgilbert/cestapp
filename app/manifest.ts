@@ -3,9 +3,12 @@ import type { MetadataRoute } from 'next'
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: '/',
-    name: 'Cesta++ - Listas de la compra',
+    name: 'Cesta++ - Lista de la compra compartida',
     short_name: 'Cesta++',
-    description: 'Gestiona y comparte tus listas de la compra.',
+    description: 'Lista de la compra gratis para compartir con tu familia en tiempo real y con historial de precios.',
+    lang: 'es',
+    dir: 'ltr',
+    categories: ['shopping', 'lifestyle', 'productivity'],
     start_url: '/',
     scope: '/',
     display: 'standalone',

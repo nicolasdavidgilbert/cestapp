@@ -39,11 +39,72 @@ const benefits = [
   },
 ]
 
+// Preguntas frecuentes: contenido visible para quien llega desde un buscador.
+// Mantener alineado con lo que la app hace de verdad.
+const faqs: Array<{ question: string; answer: React.ReactNode }> = [
+  {
+    question: '¿Cesta++ es gratis?',
+    answer: (
+      <>
+        Sí. Cesta++ es un proyecto personal sin ánimo de lucro: es gratis, no tiene publicidad y no vende
+        tus datos.
+      </>
+    ),
+  },
+  {
+    question: '¿Cómo comparto una lista de la compra con mi familia?',
+    answer: (
+      <>
+        Dentro de una lista puedes invitar a otra persona por su correo o crear un enlace de invitación que
+        caduca cuando tú eliges. Todos los que comparten la lista ven los cambios al momento, sin recargar.
+      </>
+    ),
+  },
+  {
+    question: '¿Para qué sirve el historial de precios?',
+    answer: (
+      <>
+        Cada vez que apuntas el precio de un producto, Cesta++ lo guarda con su fecha. Así ves cuánto ha
+        subido o bajado con el tiempo y decides mejor cuándo y dónde comprar.
+      </>
+    ),
+  },
+  {
+    question: '¿Hay app para Android?',
+    answer: (
+      <>
+        Sí. Puedes instalarla gratis desde la página de{' '}
+        <Link href="/descargas" className="font-semibold text-secondary hover:underline">descargas</Link>.
+        Usa la misma cuenta que la web, así que tus listas están en los dos sitios.
+      </>
+    ),
+  },
+  {
+    question: '¿Puedo usarla en iPhone o en el ordenador?',
+    answer: (
+      <>
+        Sí, desde el navegador, sin instalar nada. En el móvil puedes añadirla a la pantalla de inicio para
+        abrirla como una app más.
+      </>
+    ),
+  },
+  {
+    question: '¿Dónde se guardan mis datos?',
+    answer: (
+      <>
+        En servidores de la Unión Europea. Puedes borrar tu cuenta cuando quieras desde tu perfil. Más
+        detalles en la{' '}
+        <Link href="/politica-de-privacidad" className="font-semibold text-secondary hover:underline">política de privacidad</Link>.
+      </>
+    ),
+  },
+]
+
 const workflowSteps = [
   'Crea tu lista semanal en segundos.',
   'Añade productos con prioridad y notas.',
   'Sincroniza con familia o pareja al instante.',
-  'Revisa el historial de ahorros acumulados.',
+  'Consulta cómo cambia el precio de cada producto.',
 ]
 
 
@@ -82,11 +143,11 @@ export default function HomePage() {
           <div className="space-y-10">
             <div className="space-y-6">
               <span className="inline-flex rounded-full bg-secondary/10 px-4 py-1.5 text-xs font-semibold uppercase tracking-wider text-secondary ring-1 ring-secondary/20">
-                La compra inteligente ha llegado
+                Gratis · Web y Android
               </span>
               <h1 className="bg-linear-to-br from-foreground via-foreground/90 to-foreground/60 bg-clip-text text-6xl font-bold leading-[0.95] tracking-tighter text-transparent sm:text-7xl xl:text-8xl">
-                <span className="block">Organiza</span>
-                <span className="block">tu hogar</span>
+                <span className="block">Tu lista</span>{' '}
+                <span className="block">de la compra,</span>{' '}
                 <span className="mt-2 block text-secondary drop-shadow-[0_0_40px_rgba(250,204,21,0.25)]">sin estrés.</span>
               </h1>
               <p className="max-w-xl text-lg leading-relaxed text-muted-foreground sm:text-xl">
@@ -155,7 +216,7 @@ export default function HomePage() {
                 más control en tu bolsillo.
               </h2>
               <p className="max-w-lg text-muted-foreground">
-                Pasa de la improvisación al control total en solo cuatro pasos. Cesta++ aprende de tus hábitos para simplificar cada visita al supermercado.
+                Pasa de la improvisación al control total en solo cuatro pasos. Cesta++ guarda tus productos y sus precios para simplificar cada visita al supermercado.
               </p>
               <div className="pt-4">
                 <Link href="/sign-up" className="text-secondary font-bold hover:underline">
@@ -174,6 +235,24 @@ export default function HomePage() {
                 </div>
               ))}
             </div>
+          </div>
+        </section>
+
+        {/* FAQ Section */}
+        <section aria-labelledby="faq-title" className="mx-auto max-w-3xl space-y-8 pt-24">
+          <h2 id="faq-title" className="text-center text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
+            Preguntas frecuentes
+          </h2>
+          <div className="space-y-3">
+            {faqs.map((faq) => (
+              <details key={faq.question} className="group rounded-2xl border border-border bg-muted/20 p-5 backdrop-blur-sm open:bg-muted/30">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-semibold text-foreground">
+                  <h3 className="text-base sm:text-lg">{faq.question}</h3>
+                  <span aria-hidden="true" className="text-secondary transition-transform group-open:rotate-45">+</span>
+                </summary>
+                <p className="mt-3 text-sm leading-relaxed text-muted-foreground sm:text-base">{faq.answer}</p>
+              </details>
+            ))}
           </div>
         </section>
       </main>
