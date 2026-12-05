@@ -108,7 +108,7 @@ const processorRows = [
 const rightsList = [
   ['Acceso', 'saber si tratamos datos tuyos y obtener una copia.'],
   ['Rectificación', 'corregir datos inexactos. El nombre puedes cambiarlo tú desde tu perfil.'],
-  ['Supresión', 'pedir que borremos tu cuenta y tus datos cuando ya no sean necesarios.'],
+  ['Supresión', 'borrar tu cuenta y tus datos. Puedes hacerlo tú mismo desde Perfil → «Eliminar cuenta».'],
   ['Oposición', 'oponerte a tratamientos basados en interés legítimo.'],
   ['Limitación', 'pedir que conservemos tus datos sin usarlos mientras se resuelve una reclamación.'],
   ['Portabilidad', 'recibir tus listas y productos en un formato estructurado y de uso común.'],
@@ -274,9 +274,22 @@ const sections: LegalSectionEntry[] = [
     content: (
       <ul>
         <li>
-          <strong>Cuenta, listas, productos y actividad:</strong> mientras tengas la cuenta. Si pides
-          borrarla, eliminaremos o anonimizaremos tus datos en un plazo máximo de{' '}
-          {ACCOUNT_DELETION_DAYS} días.
+          <strong>Cuenta, listas, productos y actividad:</strong> mientras tengas la cuenta. Puedes
+          eliminarla tú mismo desde Perfil → «Eliminar cuenta»: se cierra la sesión y, a los{' '}
+          {ACCOUNT_DELETION_DAYS} días, se borra de forma automática y definitiva. Hasta entonces puedes
+          cancelarlo volviendo a entrar. Al borrarla:
+          <ul>
+            <li>Eliminamos tu cuenta, tus datos de acceso, tus preferencias y tus listas.</li>
+            <li>
+              Las listas que tenías compartidas pasan a la persona que se unió primero, y dejas de tener
+              acceso a las listas de otros.
+            </li>
+            <li>
+              Los productos y el historial de precios se conservan anonimizados, sin autor ni descripción,
+              para mantener las estadísticas de precios. Ya no se pueden relacionar contigo.
+            </li>
+            <li>Del registro de actividad quitamos tus identificadores y cualquier dato que te mencione.</li>
+          </ul>
         </li>
         <li>
           <strong>Consentimiento de correos y su historial:</strong> mientras tengas la cuenta, para poder
@@ -289,6 +302,10 @@ const sections: LegalSectionEntry[] = [
         <li>
           <strong>Registros técnicos de los proveedores:</strong> durante los plazos que fijan Vercel y
           Supabase, normalmente días o pocas semanas.
+        </li>
+        <li>
+          <strong>Copias de seguridad:</strong> las copias automáticas de la base de datos pueden contener
+          tus datos durante unos días más, hasta que se renuevan.
         </li>
         <li>
           Cuando la ley lo exija, conservaremos bloqueados los datos necesarios durante los plazos de
@@ -311,8 +328,8 @@ const sections: LegalSectionEntry[] = [
           ))}
         </ul>
         <p>
-          Para ejercerlos escribe a {contact} desde el correo de tu cuenta, indicando qué derecho quieres
-          ejercer. Si no podemos comprobar que eres el titular de la cuenta, podremos pedirte información
+          La supresión puedes hacerla tú mismo desde tu perfil. Para los demás derechos escribe a {contact}
+          desde el correo de tu cuenta, indicando qué derecho quieres ejercer. Si no podemos comprobar que eres el titular de la cuenta, podremos pedirte información
           adicional. Responderemos en el plazo de un mes, ampliable en dos meses más en casos complejos (te
           avisaremos si es así). Ejercer tus derechos es gratuito.
         </p>

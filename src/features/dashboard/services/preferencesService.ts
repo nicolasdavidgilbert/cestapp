@@ -32,3 +32,26 @@ export function updateEmailPreferences(userId: string, optIn: boolean) {
     .select(EMAIL_PREFERENCES_COLUMNS)
     .single<EmailPreferences>()
 }
+
+/** Pending account deletion of the caller, if any (requested date). */
+export function fetchAccountDeletionRequest(userId: string) {
+  return getSupabaseClient()
+    .from('user_preferences')
+    .select('account_deletion_requested_at')
+    .eq('user_id', userId)
+    .maybeSingle<{ account_deletion_requested_at: string | null }>()
+}
+
+/**
+ * Schedules the deletion of the caller's account. The database erases or
+ * anonymises everything ACCOUNT_DELETION_DAYS days later unless it is cancelled.
+ * Returns the request date (repeating the call keeps the original date).
+ */
+export function requestAccountDeletion() {
+  return getSupabaseClient().rpc('request_account_deletion')
+}
+
+/** Cancels a pending account deletion. */
+export function cancelAccountDeletion() {
+  return getSupabaseClient().rpc('cancel_account_deletion')
+}

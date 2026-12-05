@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import MobileDashboardNav from '@/src/layout/MobileDashboardNav'
+import { DeleteAccountSection } from '@/src/features/dashboard/components/profile/DeleteAccountSection'
 import { EmailPreferencesSection } from '@/src/features/dashboard/components/profile/EmailPreferencesSection'
 import { ProfileForm } from '@/src/features/dashboard/components/profile/ProfileForm'
 import { Toast } from '@/src/components/atoms/Toast'
@@ -142,6 +143,8 @@ export default function ProfilePage() {
                   </button>
                 </div>
               </section>
+
+              <DeleteAccountSection userId={user.id} onDeletionRequested={handleSignOut} />
             </div>
           </div>
         </div>
