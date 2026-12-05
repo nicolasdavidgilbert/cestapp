@@ -20,7 +20,7 @@ export function AuthLayout({ children, title, subtitle, marketing }: AuthLayoutP
             height={48}
             className="size-12 rounded-2xl shadow-lg shadow-primary/20"
           />
-          <span className="text-2xl font-bold tracking-tight text-foreground transition-colors group-hover:text-secondary">
+          <span className="text-2xl font-bold tracking-tight text-foreground transition-colors group-hover:text-primary">
             Cesta<span className="text-secondary">++</span>
           </span>
         </Link>

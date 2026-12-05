@@ -1,13 +1,13 @@
 import Link from 'next/link'
 
 type SiteHeaderProps = {
-  /** Colour of the "++" in the brand name: yellow everywhere except /descargas. */
+  /** Colour of the "++": yellow everywhere except /descargas. "Cesta" turns the other colour on hover. */
   accent?: 'secondary' | 'primary'
 }
 
 const accentClasses = {
-  secondary: { plus: 'text-secondary', hover: 'group-hover:text-secondary' },
-  primary: { plus: 'text-primary', hover: 'group-hover:text-primary' },
+  secondary: { plus: 'text-secondary', hover: 'group-hover:text-primary' },
+  primary: { plus: 'text-primary', hover: 'group-hover:text-secondary' },
 } as const
 
 /** Public site header shared by the landing page and /descargas. */
