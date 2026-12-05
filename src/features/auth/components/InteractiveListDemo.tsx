@@ -19,7 +19,6 @@ const initialItems: ListItem[] = [
   demoItem('leche', 'Leche semidesnatada', 0.95, 2),
   demoItem('huevos', 'Huevos M (docena)', 2.35, 1),
   demoItem('pasta', 'Pasta integral', 1.15, 3),
-  demoItem('tomate', 'Tomate triturado', 0.85, 4),
   demoItem('pan', 'Pan de molde', 1.6, 1, true),
 ]
 
@@ -35,7 +34,7 @@ export function InteractiveListDemo() {
   const [minHeight, setMinHeight] = useState<number>()
 
   useLayoutEffect(() => {
-    // The initial state (4 pending + 1 in the cart) is the tallest layout of this demo.
+    // The initial state (3 pending + 1 in the cart) is the tallest layout of this demo.
     if (listRef.current) setMinHeight(listRef.current.offsetHeight)
   }, [])
 
@@ -81,7 +80,6 @@ export function InteractiveListDemo() {
       <div className="mb-5 flex items-center justify-between gap-3 border-b border-border pb-4">
         <div className="min-w-0">
           <h3 className="text-sm font-bold uppercase tracking-widest text-foreground">Lista semanal</h3>
-          <p className="text-xs text-muted-foreground">Pruébala: marca productos o cambia cantidades</p>
         </div>
         <button
           type="button"
