@@ -208,7 +208,7 @@ export default function SignInPage() {
       title="Bienvenido" 
       subtitle="Accede a tus listas y empieza a ahorrar tiempo en tus compras."
     >
-      <div className="space-y-6">
+      <div className="space-y-5">
         {/* Status Messages */}
         <div className="space-y-3">
           <AuthFeedback
@@ -279,18 +279,6 @@ export default function SignInPage() {
           Google
         </button>
 
-        <p className="text-center text-xs leading-relaxed text-muted-foreground">
-          Si entras con Google por primera vez se creará tu cuenta: aceptas los{' '}
-          <Link href={TERMS_PATH} className="font-semibold text-secondary hover:underline">
-            Términos de uso
-          </Link>
-          , confirmas que tienes al menos {MINIMUM_AGE} años y tus datos se tratarán según la{' '}
-          <Link href={PRIVACY_POLICY_PATH} className="font-semibold text-secondary hover:underline">
-            Política de privacidad
-          </Link>
-          . No recibirás correos de novedades salvo que los actives en tu perfil.
-        </p>
-
         <p className="text-center text-sm text-muted-foreground">
           ¿No tienes cuenta?{' '}
           <Link
@@ -299,6 +287,18 @@ export default function SignInPage() {
           >
             Regístrate ahora
           </Link>
+        </p>
+
+        <p className="text-center text-[11px] leading-relaxed text-muted-foreground/80">
+          Al continuar con Google aceptas los{' '}
+          <Link href={TERMS_PATH} className="font-semibold text-secondary hover:underline">
+            Términos de uso
+          </Link>{' '}
+          y la{' '}
+          <Link href={PRIVACY_POLICY_PATH} className="font-semibold text-secondary hover:underline">
+            Política de privacidad
+          </Link>
+          , y confirmas que tienes al menos {MINIMUM_AGE} años.
         </p>
       </div>
     </AuthLayout>

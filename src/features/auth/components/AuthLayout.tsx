@@ -2,6 +2,7 @@
 
 import type { AuthLayoutProps } from '@/src/features/auth/types'
 import Link from 'next/link'
+import { InteractiveListDemo } from './InteractiveListDemo'
 import { MeshBackground } from './MeshBackground'
 
 export function AuthLayout({ children, title, subtitle, marketing }: AuthLayoutProps) {
@@ -9,9 +10,9 @@ export function AuthLayout({ children, title, subtitle, marketing }: AuthLayoutP
     <main className="relative min-h-screen selection:bg-secondary/30">
       <MeshBackground />
       
-      <div className="mx-auto flex min-h-screen w-full max-w-7xl flex-col items-center justify-center px-4 py-12">
+      <div className="mx-auto flex min-h-screen w-full max-w-7xl flex-col items-center justify-center px-4 py-6">
         {/* Logo/Branding */}
-        <Link href="/" className="group mb-12 flex items-center gap-3 transition-transform hover:scale-105 active:scale-95">
+        <Link href="/" className="group mb-6 flex items-center gap-3 transition-transform hover:scale-105 active:scale-95">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src="/icon.svg"
@@ -28,8 +29,8 @@ export function AuthLayout({ children, title, subtitle, marketing }: AuthLayoutP
         <div className="grid w-full max-w-5xl gap-8 lg:grid-cols-12 lg:items-center">
           {/* Main Card */}
           <section className="lg:col-span-6 xl:col-span-5">
-            <div className="bg-muted backdrop-blur-2xl border border-border shadow-2xl rounded-[2.5rem] p-8 sm:p-10">
-              <div className="mb-8">
+            <div className="bg-muted backdrop-blur-2xl border border-border shadow-2xl rounded-[2.5rem] p-7 sm:p-8">
+              <div className="mb-6">
                 <h1 className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl bg-clip-text text-transparent bg-linear-to-br from-foreground via-foreground/90 to-foreground/60">
                   {title}
                 </h1>
@@ -61,29 +62,9 @@ export function AuthLayout({ children, title, subtitle, marketing }: AuthLayoutP
                   </p>
                 </div>
 
-                <div className="relative aspect-square max-w-sm">
+                <div className="relative max-w-md">
                   <div className="absolute inset-0 animate-pulse rounded-full bg-secondary/20 blur-[100px]" />
-                  <div className="bg-muted border border-border shadow-2xl relative h-full w-full rounded-[3rem] p-1 overflow-hidden">
-                    <div className="h-full w-full rounded-[2.8rem] bg-background border border-border p-6 animate-pulse">
-                      {/* App Preview Mockup */}
-                      <div className="mb-6 flex items-center justify-between">
-                        <div className="h-2 w-16 rounded-full bg-muted/40" />
-                        <div className="h-2 w-8 rounded-full bg-muted/40" />
-                      </div>
-                      <div className="space-y-4">
-                        {[1, 2, 3].map((i) => (
-                          <div key={i} className="flex items-center gap-4 rounded-2xl bg-muted/40 p-4 border border-border">
-                            <div className="h-8 w-8 rounded-lg bg-secondary/20" />
-                            <div className="flex-1 space-y-2">
-                              <div className="h-2 w-1/2 rounded-full bg-muted/40" />
-                              <div className="h-2 w-1/3 rounded-full bg-muted/20" />
-                            </div>
-                            <div className="h-4 w-4 rounded bg-secondary/20" />
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
+                  <InteractiveListDemo variant="compact" />
                 </div>
               </div>
             )}

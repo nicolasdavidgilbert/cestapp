@@ -8,7 +8,7 @@ import { AuthLayout } from '@/src/features/auth/components/AuthLayout'
 import { AuthFeedback, AuthSubmitButton } from '@/src/features/auth/components/AuthFeedback'
 import { AuthFieldIcon } from '@/src/features/auth/components/AuthIcons'
 import { PremiumInput } from '@/src/features/auth/components/PremiumInput'
-import { ShoppingListPreview } from '@/src/features/auth/components/ShoppingListPreview'
+import { InteractiveListDemo } from '@/src/features/auth/components/InteractiveListDemo'
 import { sanitizeRedirectPath } from '@/src/features/auth/services/redirectService'
 import { COOKIE_POLICY_PATH, MINIMUM_AGE, PRIVACY_POLICY_PATH, TERMS_PATH } from '@/src/features/legal/legalConfig'
 
@@ -20,13 +20,6 @@ const onboardingHighlights = [
   { title: 'Registro rápido', description: 'Empieza en menos de 1 minuto desde móvil.' },
   { title: 'Listas compartidas', description: 'Coordina compras con familia y pareja en tiempo real.' },
   { title: 'Historial de precios', description: 'Compra con mejor criterio cada semana.' },
-]
-
-const previewChecklist = [
-  { label: 'Leche', quantity: '2 ud', done: true },
-  { label: 'Pan', quantity: '1 ud', done: true },
-  { label: 'Tomate', quantity: '4 ud', done: false },
-  { label: 'Pasta', quantity: '2 paq', done: false },
 ]
 
 export default function SignUpPage() {
@@ -79,7 +72,7 @@ export default function SignUpPage() {
   }
 
   const marketingElement = (
-    <div className="space-y-8">
+    <div className="space-y-5">
       <div className="space-y-4">
         <span className="inline-flex rounded-full bg-secondary/10 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-secondary ring-1 ring-secondary/20">
           Experiencia de compra
@@ -88,18 +81,17 @@ export default function SignUpPage() {
           Organiza tu hogar <br />
           en segundos.
         </h2>
-        <p className="max-w-md text-lg leading-relaxed text-muted-foreground">
+        <p className="max-w-md text-base leading-relaxed text-muted-foreground">
           Cesta++ está diseñada para el día a día: crea listas, comparte y ahorra tiempo.
         </p>
       </div>
 
-      <ShoppingListPreview items={previewChecklist} variant="compact" animated />
+      <InteractiveListDemo variant="compact" />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         {onboardingHighlights.map((h) => (
-          <div key={h.title} className="rounded-2xl border border-border bg-muted/20 p-4 backdrop-blur-sm">
-            <h3 className="text-xs font-bold text-foreground uppercase tracking-wider mb-1">{h.title}</h3>
-            <p className="text-[10px] leading-relaxed text-muted-foreground">{h.description}</p>
+          <div key={h.title} title={h.description} className="rounded-2xl border border-border bg-muted/20 px-4 py-3 backdrop-blur-sm">
+            <h3 className="text-[11px] font-bold tracking-wider text-foreground uppercase">{h.title}</h3>
           </div>
         ))}
       </div>
@@ -112,11 +104,11 @@ export default function SignUpPage() {
       subtitle={
         showVerification 
           ? 'Introduce el código que enviamos a tu correo.' 
-          : 'Únete hoy y empieza a gestionar tus compras como un profesional.'
+          : 'Empieza a organizar tus compras en un minuto.'
       }
       marketing={marketingElement}
     >
-      <div className="space-y-6">
+      <div className="space-y-5">
         {/* Messages */}
         <div className="space-y-3">
           <AuthFeedback message={error} animated />
@@ -124,7 +116,7 @@ export default function SignUpPage() {
         </div>
 
         {!showVerification ? (
-          <form onSubmit={handleSubmit} className="space-y-5">
+          <form onSubmit={handleSubmit} className="space-y-4">
             <PremiumInput
               label="Nombre completo"
               type="text"
@@ -158,7 +150,7 @@ export default function SignUpPage() {
               icon={<AuthFieldIcon type="password" />}
             />
 
-            <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-border bg-muted/20 p-4 text-sm text-muted-foreground transition-colors hover:bg-muted/40">
+            <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-border bg-muted/20 px-4 py-3 text-xs leading-relaxed text-muted-foreground transition-colors hover:bg-muted/40">
               <input
                 type="checkbox"
                 name="updateEmailsOptIn"
@@ -167,30 +159,13 @@ export default function SignUpPage() {
                 className="mt-0.5 size-4 shrink-0 accent-secondary"
               />
               <span>
-                Quiero recibir correos con novedades de Cesta++. Es opcional y puedes darte de baja cuando
-                quieras desde tu perfil.
+                Quiero recibir correos con novedades de Cesta++ (opcional; puedes darte de baja desde tu
+                perfil).
               </span>
             </label>
 
             <AuthSubmitButton loading={loading} idleLabel="Crear Cuenta" loadingLabel="Creando cuenta..." />
 
-            <p className="text-xs leading-relaxed text-muted-foreground">
-              Al crear la cuenta aceptas los{' '}
-              <Link href={TERMS_PATH} className="font-semibold text-secondary hover:underline">
-                Términos de uso
-              </Link>{' '}
-              y confirmas que tienes al menos {MINIMUM_AGE} años. El responsable de Cesta++ tratará tu nombre
-              y tu correo para prestarte el servicio. No los cedemos a terceros salvo a los proveedores técnicos que lo hacen posible.
-              Puedes ejercer tus derechos de acceso, rectificación, supresión y demás como se indica en la{' '}
-              <Link href={PRIVACY_POLICY_PATH} className="font-semibold text-secondary hover:underline">
-                Política de privacidad
-              </Link>{' '}
-              y consultar la{' '}
-              <Link href={COOKIE_POLICY_PATH} className="font-semibold text-secondary hover:underline">
-                Política de cookies
-              </Link>
-              .
-            </p>
           </form>
         ) : (
           <form onSubmit={handleVerify} className="space-y-6">
@@ -245,6 +220,25 @@ export default function SignUpPage() {
             >
               Inicia sesión
             </Link>
+          </p>
+        )}
+
+        {!showVerification && (
+          <p className="text-center text-[11px] leading-relaxed text-muted-foreground/80">
+            Al crear la cuenta aceptas los{' '}
+            <Link href={TERMS_PATH} className="font-semibold text-secondary hover:underline">
+              Términos de uso
+            </Link>
+            , confirmas que tienes al menos {MINIMUM_AGE} años y que tratemos tu nombre y tu correo para
+            prestarte el servicio según la{' '}
+            <Link href={PRIVACY_POLICY_PATH} className="font-semibold text-secondary hover:underline">
+              Política de privacidad
+            </Link>{' '}
+            y la{' '}
+            <Link href={COOKIE_POLICY_PATH} className="font-semibold text-secondary hover:underline">
+              de cookies
+            </Link>
+            .
           </p>
         )}
       </div>

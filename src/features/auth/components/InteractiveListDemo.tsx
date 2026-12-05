@@ -27,14 +27,31 @@ const initialItems: ListItem[] = [
  * The list area keeps at least its initial height, so ticking or removing products only changes
  * what is inside the card and never shifts the rest of the page.
  */
-export function InteractiveListDemo() {
-  const [items, setItems] = useState<ListItem[]>(initialItems)
+const compactInitialItems: ListItem[] = [
+  demoItem('leche', 'Leche', 0.95, 2),
+  demoItem('pan', 'Pan de molde', 1.6, 1, true),
+]
+
+/**
+ * `compact` is the two-product version used beside the sign-in and sign-up forms. Both variants keep
+ * the list area at its initial height, so using the demo never shifts the page.
+ */
+export function InteractiveListDemo({
+  variant = 'full',
+  className = '',
+}: {
+  variant?: 'full' | 'compact'
+  className?: string
+}) {
+  const compact = variant === 'compact'
+  const startItems = compact ? compactInitialItems : initialItems
+  const [items, setItems] = useState<ListItem[]>(startItems)
   const [lastMoved, setLastMoved] = useState<string | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const [minHeight, setMinHeight] = useState<number>()
 
   useLayoutEffect(() => {
-    // The initial state (3 pending + 1 in the cart) is the tallest layout of this demo.
+    // The initial state (pending products and one in the cart) is the tallest layout of this demo.
     if (listRef.current) setMinHeight(listRef.current.offsetHeight)
   }, [])
 
@@ -43,7 +60,7 @@ export function InteractiveListDemo() {
   const total = items.reduce((sum, item) => sum + (item.product?.current_price ?? 0) * item.quantity, 0)
   const checkedTotal = checkedItems.reduce((sum, item) => sum + (item.product?.current_price ?? 0) * item.quantity, 0)
   const remainingTotal = Math.max(total - checkedTotal, 0)
-  const changed = items !== initialItems
+  const changed = items !== startItems
 
   function toggleChecked(target: ListItem) {
     setLastMoved(target.id)
@@ -72,12 +89,18 @@ export function InteractiveListDemo() {
 
   function reset() {
     setLastMoved(null)
-    setItems(initialItems)
+    setItems(startItems)
   }
 
   return (
-    <div className="relative rounded-[2.5rem] border border-border bg-muted/20 p-5 shadow-2xl backdrop-blur-2xl sm:p-6">
-      <div className="mb-5 flex items-center justify-between gap-3 border-b border-border pb-4">
+    <div
+      className={`relative rounded-[2.5rem] border border-border bg-muted/20 shadow-2xl backdrop-blur-2xl ${
+        compact ? 'p-4' : 'p-5 sm:p-6'
+      } ${className}`}
+    >
+      <div
+        className={`flex items-center justify-between gap-3 border-b border-border ${compact ? 'mb-3 pb-3' : 'mb-5 pb-4'}`}
+      >
         <div className="min-w-0">
           <h3 className="text-sm font-bold uppercase tracking-widest text-foreground">Lista semanal</h3>
         </div>
@@ -92,7 +115,7 @@ export function InteractiveListDemo() {
         </button>
       </div>
 
-      <div className="mb-6 grid grid-cols-3 gap-2">
+      <div className={`grid grid-cols-3 gap-2 ${compact ? 'mb-3' : 'mb-6'}`}>
         <div className="rounded-2xl border border-border bg-muted/20 px-3 py-2">
           <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-muted-foreground">Total</p>
           <p className="text-sm font-black text-foreground">{total.toFixed(2)} <span className="text-[9px] font-bold text-secondary">EUR</span></p>
@@ -107,7 +130,11 @@ export function InteractiveListDemo() {
         </div>
       </div>
 
-      <div ref={listRef} style={{ minHeight }} className="space-y-6">
+      <div
+        ref={listRef}
+        style={{ minHeight }}
+        className={compact ? 'space-y-3' : 'space-y-6'}
+      >
         {items.length === 0 ? (
           <p className="py-10 text-center text-sm text-muted-foreground">Lista vacía. Pulsa «Reiniciar» para volver a probar.</p>
         ) : null}
