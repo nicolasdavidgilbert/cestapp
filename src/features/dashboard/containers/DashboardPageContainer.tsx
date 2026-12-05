@@ -3,6 +3,7 @@
 import { useState, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import MobileDashboardNav from '@/src/layout/MobileDashboardNav'
+import { AccountDeletionBanner } from '@/src/features/dashboard/components/AccountDeletionBanner'
 import { CreateListModal } from '@/src/features/dashboard/components/CreateListModal'
 import { DashboardListCard } from '@/src/features/dashboard/components/DashboardListCard'
 import { FloatingActionButton } from '@/src/components/atoms/FloatingActionButton'
@@ -128,6 +129,7 @@ export default function DashboardPage() {
     <>
       <main className="min-h-screen w-full px-4 sm:px-6 py-8 pb-40">
         <div className="mx-auto w-full max-w-4xl space-y-10">
+          {user ? <AccountDeletionBanner userId={user.id} /> : null}
           <CollectionPageHeader
             eyebrow="Tu Centro de Control"
             title="Mis Listas"
