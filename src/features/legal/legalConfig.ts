@@ -8,9 +8,14 @@
  */
 export const PRIVACY_POLICY_VERSION = '2026-12-05'
 export const COOKIE_POLICY_VERSION = '2026-12-05'
+export const TERMS_VERSION = '2026-12-05'
 
 export const PRIVACY_POLICY_PATH = '/politica-de-privacidad'
 export const COOKIE_POLICY_PATH = '/politica-de-cookies'
+export const TERMS_PATH = '/terminos-de-uso'
+
+/** Edad mínima para crear una cuenta sin consentimiento de los padres (art. 7 LOPDGDD). */
+export const MINIMUM_AGE = 14
 
 // Cesta++ es un proyecto personal sin ánimo de lucro (sin ingresos ni
 // publicidad), así que basta con identificar al responsable y un correo de

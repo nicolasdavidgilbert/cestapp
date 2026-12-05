@@ -1,10 +1,11 @@
 import Link from 'next/link'
-import { COOKIE_POLICY_PATH, DATA_CONTROLLER, PRIVACY_POLICY_PATH } from '@/src/features/legal/legalConfig'
+import { COOKIE_POLICY_PATH, DATA_CONTROLLER, PRIVACY_POLICY_PATH, TERMS_PATH } from '@/src/features/legal/legalConfig'
 
 const footerLinks = [
   { href: '/descargas', label: 'Descargar app Android' },
   { href: PRIVACY_POLICY_PATH, label: 'Privacidad' },
   { href: COOKIE_POLICY_PATH, label: 'Cookies' },
+  { href: TERMS_PATH, label: 'Términos' },
   { href: `mailto:${DATA_CONTROLLER.contactEmail}`, label: 'Contacto' },
 ] as const
 

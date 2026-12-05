@@ -12,6 +12,7 @@ import {
   DATA_CONTROLLER,
   PRIVACY_POLICY_VERSION,
   SERVICE_URL,
+  TERMS_PATH,
 } from '@/src/features/legal/legalConfig'
 
 export const metadata: Metadata = {
@@ -36,7 +37,11 @@ const summaryRows = [
   ],
   [
     'Legitimación',
-    'Ejecución del contrato (las condiciones de uso que aceptas al crear la cuenta), interés legítimo en la seguridad del servicio y tu consentimiento para los correos de novedades.',
+    <>
+      Ejecución del contrato (los <Link href={TERMS_PATH}>Términos de uso</Link> que aceptas al crear la
+      cuenta), interés legítimo en la seguridad del servicio y tu consentimiento para los correos de
+      novedades.
+    </>,
   ],
   [
     'Destinatarios',
@@ -91,7 +96,7 @@ const processorRows = [
   [
     'Vercel, Inc.',
     'Alojamiento de la web y ejecución del servidor de la aplicación',
-    'Red global; puede tratar datos técnicos (IP, registros) fuera del EEE',
+    'El servidor de la aplicación se ejecuta en Fráncfort (UE). Su red de distribución es global y puede tratar datos técnicos (IP, registros) fuera del EEE',
   ],
   [
     'Resend',

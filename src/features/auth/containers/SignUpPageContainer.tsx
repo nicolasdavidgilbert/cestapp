@@ -10,7 +10,7 @@ import { AuthFieldIcon } from '@/src/features/auth/components/AuthIcons'
 import { PremiumInput } from '@/src/features/auth/components/PremiumInput'
 import { ShoppingListPreview } from '@/src/features/auth/components/ShoppingListPreview'
 import { sanitizeRedirectPath } from '@/src/features/auth/services/redirectService'
-import { COOKIE_POLICY_PATH, PRIVACY_POLICY_PATH } from '@/src/features/legal/legalConfig'
+import { COOKIE_POLICY_PATH, MINIMUM_AGE, PRIVACY_POLICY_PATH, TERMS_PATH } from '@/src/features/legal/legalConfig'
 
 // Supabase lets the email OTP length be configured between 6 and 10 digits.
 const MIN_CODE_LENGTH = 6
@@ -175,8 +175,12 @@ export default function SignUpPage() {
             <AuthSubmitButton loading={loading} idleLabel="Crear Cuenta" loadingLabel="Creando cuenta..." />
 
             <p className="text-xs leading-relaxed text-muted-foreground">
-              Al crear la cuenta, el responsable de Cesta++ tratará tu nombre y tu correo para prestarte el
-              servicio. No los cedemos a terceros salvo a los proveedores técnicos que lo hacen posible.
+              Al crear la cuenta aceptas los{' '}
+              <Link href={TERMS_PATH} className="font-semibold text-secondary hover:underline">
+                Términos de uso
+              </Link>{' '}
+              y confirmas que tienes al menos {MINIMUM_AGE} años. El responsable de Cesta++ tratará tu nombre
+              y tu correo para prestarte el servicio. No los cedemos a terceros salvo a los proveedores técnicos que lo hacen posible.
               Puedes ejercer tus derechos de acceso, rectificación, supresión y demás como se indica en la{' '}
               <Link href={PRIVACY_POLICY_PATH} className="font-semibold text-secondary hover:underline">
                 Política de privacidad
