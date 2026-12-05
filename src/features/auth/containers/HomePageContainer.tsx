@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation'
 import { SiteFooter } from '@/src/components/organisms/SiteFooter'
 import { SiteHeader } from '@/src/components/organisms/SiteHeader'
 import { MeshBackground } from '@/src/features/auth/components/MeshBackground'
-import { ShoppingListPreview } from '@/src/features/auth/components/ShoppingListPreview'
+import { InteractiveListDemo } from '@/src/features/auth/components/InteractiveListDemo'
 import type { CapacitorWindow, IOSStandaloneNavigator } from '@/src/features/auth/types'
 
 const benefits = [
@@ -46,12 +46,6 @@ const workflowSteps = [
   'Revisa el historial de ahorros acumulados.',
 ]
 
-const previewList = [
-  { label: 'Leche semidesnatada', quantity: '2 ud', done: true },
-  { label: 'Huevos M (Docena)', quantity: '1 ud', done: true },
-  { label: 'Pasta integral', quantity: '3 paq', done: false },
-  { label: 'Tomate triturado', quantity: '4 lat', done: false },
-]
 
 export default function HomePage() {
   const router = useRouter()
@@ -93,43 +87,44 @@ export default function HomePage() {
       <SiteHeader />
 
       <main className="mx-auto w-full max-w-7xl px-4 sm:px-6 pt-32 pb-24">
-        {/* Hero Section */}
-        <section className="grid items-center gap-16 lg:grid-cols-2 lg:py-20">
-          <div className="space-y-8">
-            <div className="space-y-4">
-              <span className="inline-flex rounded-full bg-secondary/10 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-secondary ring-1 ring-secondary/20">
+        {/* Hero Section: split screen, the headline leads and the demo sits on the side */}
+        <section className="grid items-center gap-16 lg:min-h-[calc(100svh-8rem)] lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:gap-12 lg:pb-16">
+          <div className="space-y-10">
+            <div className="space-y-6">
+              <span className="inline-flex rounded-full bg-secondary/10 px-4 py-1.5 text-xs font-semibold uppercase tracking-wider text-secondary ring-1 ring-secondary/20">
                 La compra inteligente ha llegado
               </span>
-              <h1 className="text-5xl font-bold leading-[1.1] text-foreground sm:text-7xl bg-clip-text text-transparent bg-linear-to-br from-foreground via-foreground/90 to-foreground/60">
-                Organiza tu hogar <br />
-                <span className="text-secondary">sin stress.</span>
+              <h1 className="bg-linear-to-br from-foreground via-foreground/90 to-foreground/60 bg-clip-text text-6xl font-bold leading-[0.95] tracking-tighter text-transparent sm:text-7xl xl:text-8xl">
+                <span className="block">Organiza</span>
+                <span className="block">tu hogar</span>
+                <span className="mt-2 block text-secondary drop-shadow-[0_0_40px_rgba(250,204,21,0.25)]">sin stress.</span>
               </h1>
-              <p className="max-w-xl text-lg leading-relaxed text-muted-foreground">
+              <p className="max-w-xl text-lg leading-relaxed text-muted-foreground sm:text-xl">
                 Cesta++ centraliza tus listas, sincroniza a tu familia en tiempo real y guarda histórico de precios para ayudarte a ahorrar cada semana.
               </p>
             </div>
 
             <div className="flex flex-col gap-4 sm:flex-row">
-              <Link 
-                href="/sign-up" 
-                className="group relative inline-flex items-center justify-center overflow-hidden rounded-2xl bg-linear-to-br from-secondary to-secondary/80 px-8 py-4 text-base font-bold text-secondary-foreground shadow-xl shadow-secondary/20 transition-all hover:scale-[1.02] active:scale-95"
+              <Link
+                href="/sign-up"
+                className="group relative inline-flex items-center justify-center overflow-hidden rounded-2xl bg-linear-to-br from-secondary to-secondary/80 px-10 py-4 text-base font-bold text-secondary-foreground shadow-xl shadow-secondary/20 transition-all hover:scale-[1.02] active:scale-95 sm:text-lg"
               >
                 <span className="absolute inset-0 bg-foreground/10 opacity-0 transition-opacity group-hover:opacity-100" />
                 Empieza gratis ahora
               </Link>
-              <Link 
-                href="/sign-in" 
-                className="inline-flex items-center justify-center rounded-2xl border border-border bg-muted/40 px-8 py-4 text-base font-bold text-foreground backdrop-blur-sm transition-all hover:bg-muted/60 active:scale-95"
+              <a
+                href="#demo"
+                className="inline-flex items-center justify-center rounded-2xl border border-border bg-muted/40 px-10 py-4 text-base font-bold text-foreground backdrop-blur-sm transition-all hover:bg-muted/60 active:scale-95 sm:text-lg"
               >
                 Ver demostración
-              </Link>
+              </a>
             </div>
           </div>
 
-          {/* Interactive Hero Preview */}
-          <div className="relative">
-            <div className="absolute inset-0 animate-pulse rounded-full bg-secondary/10 blur-[120px]" />
-            <ShoppingListPreview items={previewList} />
+          {/* Interactive demo, smaller so the headline leads */}
+          <div id="demo" className="relative mx-auto w-full max-w-md scroll-mt-28 lg:mr-0">
+            <div aria-hidden="true" className="absolute inset-0 animate-pulse rounded-full bg-secondary/10 blur-[120px]" />
+            <InteractiveListDemo />
           </div>
         </section>
 

@@ -172,7 +172,7 @@ Hecho:
 Pendiente:
 
 - [x] Probado en producción el login con contraseña y con Google.
-- [ ] Confirmar que «Allow public access» está desactivado en Realtime settings.
+- [x] «Allow public access» desactivado en Realtime (comprobado: los canales públicos se rechazan con `PrivateOnly`).
 - [ ] Avisar a los usuarios: actualizar a la APK 1.2 e iniciar sesión una vez (mismas credenciales;
       las sesiones de InsForge dejan de valer).
 - [x] Borrado `../cesta-migration-backup/.supabase-db-url` (contenía la contraseña de la base de datos).
