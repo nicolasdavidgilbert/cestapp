@@ -89,8 +89,19 @@ export async function updateUserProfile(
   }
 }
 
+/**
+ * user_metadata keys only used to hand the sign-up choices to the database
+ * trigger. They are not part of the editable profile, so they are hidden from
+ * the app; the source of truth is public.user_preferences.
+ */
+export const SIGN_UP_METADATA_KEYS = {
+  updateEmailsOptIn: 'signup_update_emails_opt_in',
+  privacyPolicyVersion: 'signup_privacy_policy_version',
+} as const
+
 export function toAppUser(user: SupabaseUser): User {
   const profile = { ...(user.user_metadata ?? {}) } as UserProfile
+  for (const key of Object.values(SIGN_UP_METADATA_KEYS)) delete profile[key]
   const providers = Array.isArray(user.app_metadata?.providers)
     ? (user.app_metadata.providers as unknown[]).filter((p): p is string => typeof p === 'string')
     : user.app_metadata?.provider

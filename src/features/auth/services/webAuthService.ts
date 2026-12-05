@@ -51,11 +51,12 @@ export function signInWeb(email: string, password: string) {
   return requestAuth<WebAuthSession>('/api/auth/sign-in', { email, password })
 }
 
-export function signUpWeb(email: string, password: string, name: string) {
+export function signUpWeb(email: string, password: string, name: string, updateEmailsOptIn: boolean) {
   return requestAuth<WebAuthSession & { requireVerification?: boolean }>('/api/auth/sign-up', {
     email,
     password,
     name,
+    updateEmailsOptIn,
   })
 }
 

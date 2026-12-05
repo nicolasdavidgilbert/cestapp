@@ -20,8 +20,15 @@ export function signInNative(email: string, password: string): Promise<NativeSes
   return NativeSession.signIn({ email, password })
 }
 
-export function signUpNative(email: string, password: string, name: string): Promise<NativeSignUpResult> {
-  return NativeSession.signUp({ email, password, name })
+export function signUpNative(
+  email: string,
+  password: string,
+  name: string,
+  updateEmailsOptIn: boolean,
+): Promise<NativeSignUpResult> {
+  // APKs built before this field existed ignore it: the account then starts
+  // unsubscribed and the user can opt in from the profile page.
+  return NativeSession.signUp({ email, password, name, updateEmailsOptIn })
 }
 
 export function verifyEmailNative(email: string, code: string): Promise<NativeSessionResult> {

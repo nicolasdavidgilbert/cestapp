@@ -7,6 +7,12 @@ export type UserProfile = {
   [key: string]: unknown
 }
 
+/** Choices made on the sign-up form besides the credentials. */
+export type SignUpOptions = {
+  /** Opt-in to emails about app updates. Unchecked (false) by default. */
+  updateEmailsOptIn?: boolean
+}
+
 export type User = {
   id: string
   email: string
@@ -23,7 +29,12 @@ export type UserContextType = {
   user: User | null
   loading: boolean
   signIn: (email: string, password: string) => Promise<{ error?: string }>
-  signUp: (email: string, password: string, name: string) => Promise<{ error?: string; requireVerification?: boolean }>
+  signUp: (
+    email: string,
+    password: string,
+    name: string,
+    options?: SignUpOptions,
+  ) => Promise<{ error?: string; requireVerification?: boolean }>
   signOut: () => Promise<void>
   verifyEmail: (email: string, code: string) => Promise<{ error?: string }>
   completeNativeOAuth: (code: string, codeVerifier: string) => Promise<{ error?: string }>

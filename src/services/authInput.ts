@@ -24,17 +24,24 @@ export function parseSignUpInput(body: Record<string, unknown>): ParsedInput<{
   email: string
   password: string
   name: string
+  updateEmailsOptIn: boolean
 }> {
   const email = textField(body, 'email', true)
   const password = textField(body, 'password')
   const name = textField(body, 'name', true)
+  // Opt-in only: anything other than an explicit `true` means "not subscribed".
+  // Older clients (e.g. APKs without the checkbox) omit the field.
+  const rawOptIn = body.updateEmailsOptIn
+  if (rawOptIn !== undefined && typeof rawOptIn !== 'boolean') {
+    return { ok: false, error: 'La preferencia de correos no es válida.' }
+  }
   return (
     !email || email.length > 320 ||
     !password || password.length > 1024 ||
     !name || name.length > 120
   )
     ? { ok: false, error: 'Nombre, correo y contraseña no son válidos.' }
-    : { ok: true, value: { email, password, name } }
+    : { ok: true, value: { email, password, name, updateEmailsOptIn: rawOptIn === true } }
 }
 
 export function parseVerifyEmailInput(body: Record<string, unknown>): ParsedInput<{
