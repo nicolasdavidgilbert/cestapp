@@ -241,7 +241,9 @@ export function ListItemDetailModal({ item, origin, onClose, description: provid
   const unitPrice = item.product?.current_price ?? null
 
   return createPortal(
-    <div className="fixed inset-0 z-60 flex items-center justify-center p-4">
+    // Anchored at the top, not centred: when the description arrives the panel
+    // only grows downwards, so the title never moves after it lands.
+    <div className="fixed inset-0 z-60 flex items-start justify-center p-4 pt-[15vh]">
       <div
         ref={backdropRef}
         className="absolute inset-0 bg-background/60 backdrop-blur-md"
@@ -300,8 +302,8 @@ export function ListItemDetailModal({ item, origin, onClose, description: provid
           <div className="space-y-2">
             <span className="text-[10px] font-bold uppercase tracking-[0.3em] text-muted-foreground">Descripción</span>
             {descriptionLoading ? (
-              <div className="space-y-2" aria-label="Cargando descripción">
-                <div className="h-3 w-full animate-pulse rounded-full bg-foreground/10" />
+              // One text line tall, like the usual short description.
+              <div className="flex h-5.5 items-center" aria-label="Cargando descripción">
                 <div className="h-3 w-2/3 animate-pulse rounded-full bg-foreground/10" />
               </div>
             ) : description ? (
