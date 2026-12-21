@@ -151,6 +151,8 @@ export type ListItemDetailModalProps = {
   onClose: () => void
   /** Shown instead of reading the product's description from the backend. */
   description?: string | null
+  /** Close with the usual animation, following the row if it moves. */
+  dismissed?: boolean
 }
 
 export type ListRealtimeProps = {

@@ -29,7 +29,7 @@ type Press<T> = { element: T; pointerId: number; x: number; y: number; pageX: nu
  */
 export function useLongPress<T extends HTMLElement>(
   onLongPress: ((element: T) => void) | undefined,
-  { delay = 450, moveTolerance = 10, onDragStart }: LongPressOptions<T> = {}
+  { delay = 600, moveTolerance = 10, onDragStart }: LongPressOptions<T> = {}
 ) {
   const pressRef = useRef<Press<T> | null>(null)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)

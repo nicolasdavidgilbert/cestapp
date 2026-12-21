@@ -111,7 +111,7 @@ function morphTexts(pairs: MorphPair[], container: HTMLElement, direction: 'open
  * Detail view for a list item. It grows out of the row that was long-pressed
  * and shrinks back into it on close, over a blurred backdrop.
  */
-export function ListItemDetailModal({ item, origin, onClose, description: providedDescription }: ListItemDetailModalProps) {
+export function ListItemDetailModal({ item, origin, onClose, description: providedDescription, dismissed = false }: ListItemDetailModalProps) {
   const titleId = useId()
   const backdropRef = useRef<HTMLDivElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
@@ -119,6 +119,7 @@ export function ListItemDetailModal({ item, origin, onClose, description: provid
   const closeButtonRef = useRef<HTMLButtonElement>(null)
   const ghostLayerRef = useRef<HTMLDivElement>(null)
   const closingRef = useRef(false)
+  const stopFollowingRef = useRef<(() => void) | null>(null)
   const [descriptionState, setDescriptionState] = useState<DescriptionState | null>(null)
 
   const productId = item.product_id
@@ -220,9 +221,36 @@ export function ListItemDetailModal({ item, origin, onClose, description: provid
     const animation = to
       ? panel.animate([{ transform: 'none', opacity: 1 }, { opacity: 1, offset: 0.5 }, { transform: to, opacity: 0 }], options)
       : panel.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.96)' }], options)
-    animation.onfinish = () => onClose()
-    animation.oncancel = () => onClose()
+
+    // The row may be moving (a drag started from the press): shift the
+    // panel and the row copy with it, so they land where the row is now.
+    // `translate` adds to the animated `transform` instead of replacing it.
+    if (to) {
+      const start = origin.getBoundingClientRect()
+      let frame = requestAnimationFrame(function follow() {
+        const now = origin.getBoundingClientRect()
+        const offset = `${now.left - start.left}px ${now.top - start.top}px`
+        panel.style.translate = offset
+        ghostLayer.style.translate = offset
+        frame = requestAnimationFrame(follow)
+      })
+      stopFollowingRef.current = () => cancelAnimationFrame(frame)
+    }
+    const finish = () => {
+      stopFollowingRef.current?.()
+      stopFollowingRef.current = null
+      onClose()
+    }
+    animation.onfinish = finish
+    animation.oncancel = finish
   }, [onClose, origin])
+
+  useEffect(() => () => stopFollowingRef.current?.(), [])
+
+  // Asked to close from outside (the press turned into a drag).
+  useEffect(() => {
+    if (dismissed) requestClose()
+  }, [dismissed, requestClose])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {

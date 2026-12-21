@@ -52,9 +52,11 @@ export default function ListDetailPage() {
     setProducts,
   } = useListResources({ listId, userId: user?.id })
   const [showAddProduct, setShowAddProduct] = useState(false)
-  const [itemDetail, setItemDetail] = useState<{ itemId: string; origin: HTMLElement } | null>(null)
+  const [itemDetail, setItemDetail] = useState<{ itemId: string; origin: HTMLElement; dismissed?: boolean } | null>(null)
   const openItemDetail = useCallback((item: ListItem, origin: HTMLElement) => setItemDetail({ itemId: item.id, origin }), [])
   const closeItemDetail = useCallback(() => setItemDetail(null), [])
+  // The press turned into a drag: the detail closes with its animation.
+  const dismissItemDetail = useCallback(() => setItemDetail((current) => current && { ...current, dismissed: true }), [])
   const [newProduct, setNewProduct] = useState({ title: '', description: '', price: '' })
   const [creatingProduct, setCreatingProduct] = useState(false)
   const [activeTab, setActiveTab] = useState<DashboardTab>('products')
@@ -726,7 +728,7 @@ export default function ListDetailPage() {
                           onLongPress={openItemDetail}
                           onLongPressDrag={(_item, origin, current) => {
                             // The detail opened on the press; moving turns it into a drag.
-                            closeItemDetail()
+                            dismissItemDetail()
                             pendingSortable.startDrag(id, origin, current)
                           }}
                           dragHandle={
@@ -773,7 +775,7 @@ export default function ListDetailPage() {
                           onLongPress={openItemDetail}
                           onLongPressDrag={(_item, origin, current) => {
                             // The detail opened on the press; moving turns it into a drag.
-                            closeItemDetail()
+                            dismissItemDetail()
                             checkedSortable.startDrag(id, origin, current)
                           }}
                           dragHandle={
@@ -1008,7 +1010,13 @@ export default function ListDetailPage() {
       />
 
       {detailItem && itemDetail && (
-        <ListItemDetailModal key={detailItem.id} item={detailItem} origin={itemDetail.origin} onClose={closeItemDetail} />
+        <ListItemDetailModal
+          key={detailItem.id}
+          item={detailItem}
+          origin={itemDetail.origin}
+          onClose={closeItemDetail}
+          dismissed={itemDetail.dismissed}
+        />
       )}
     </main>
   )
