@@ -131,6 +131,10 @@ export type ListItemRowProps = {
   onLongPress?: (item: ListItem, element: HTMLElement) => void
   /** A long press that starts moving: drag the item to a new place. */
   onLongPressDrag?: (item: ListItem, origin: DragPointer, current: DragPointer) => void
+  /** Swipe right: into the cart, or back out of it. */
+  onSwipeToggle?: (item: ListItem) => void
+  /** Swipe left: remove the item (with undo). */
+  onSwipeRemove?: (item: ListItem) => void
   dragHandle?: ReactNode
 }
 
@@ -141,6 +145,10 @@ export type CheckedListItemRowProps = {
   onLongPress?: (item: ListItem, element: HTMLElement) => void
   /** A long press that starts moving: drag the item to a new place. */
   onLongPressDrag?: (item: ListItem, origin: DragPointer, current: DragPointer) => void
+  /** Swipe right: into the cart, or back out of it. */
+  onSwipeToggle?: (item: ListItem) => void
+  /** Swipe left: remove the item (with undo). */
+  onSwipeRemove?: (item: ListItem) => void
   dragHandle?: ReactNode
 }
 

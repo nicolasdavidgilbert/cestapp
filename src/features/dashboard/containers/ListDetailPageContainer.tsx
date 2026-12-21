@@ -1,5 +1,5 @@
 'use client'
-import { useState, useCallback, useMemo } from 'react'
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import { useRouter, useParams } from 'next/navigation'
 import Link from 'next/link'
 import { useListRealtime } from '@/src/features/dashboard/hooks/useListRealtime'
@@ -15,6 +15,10 @@ import { useSortable } from '@/src/hooks/useSortable'
 import { CheckedListItemRow, PendingListItemRow } from '@/src/features/dashboard/components/list/ListItemRow'
 import { ListItemDetailModal } from '@/src/features/dashboard/components/list/ListItemDetailModal'
 import { Toast } from '@/src/components/atoms/Toast'
+import { UndoToast } from '@/src/components/atoms/UndoToast'
+import { PullToRefreshIndicator } from '@/src/components/atoms/PullToRefreshIndicator'
+import { usePullToRefresh } from '@/src/hooks/usePullToRefresh'
+import { useUndoToast } from '@/src/hooks/useUndoToast'
 import { ProtectedPageLoader } from '@/src/components/atoms/AsyncPageState'
 import { useProtectedUser } from '@/src/hooks/useProtectedUser'
 import { useTimedValue } from '@/src/hooks/useTimedValue'
@@ -59,7 +63,11 @@ export default function ListDetailPage() {
   const dismissItemDetail = useCallback(() => setItemDetail((current) => current && { ...current, dismissed: true }), [])
   const [newProduct, setNewProduct] = useState({ title: '', description: '', price: '' })
   const [creatingProduct, setCreatingProduct] = useState(false)
-  const [activeTab, setActiveTab] = useState<DashboardTab>('products')
+  // "Compartir" in the dashboard's quick actions links here with #gestion.
+  // Read on the client only; the page shows a loader until the user is known.
+  const [activeTab, setActiveTab] = useState<DashboardTab>(() =>
+    typeof window !== 'undefined' && window.location.hash === '#gestion' ? 'settings' : 'products'
+  )
   const [savingListName, setSavingListName] = useState(false)
   const [shareEmail, setShareEmail] = useState('')
   const [sharingEmail, setSharingEmail] = useState(false)
@@ -508,6 +516,52 @@ export default function ListDetailPage() {
     router.push('/dashboard')
   }
 
+  // Pull down at the top of the page to reload the list.
+  const pullToRefresh = usePullToRefresh(loadData, { disabled: showAddProduct })
+
+  // Swipe gestures, with undo. A swiped-away item is only hidden until the
+  // undo toast goes away; then it is deleted for real.
+  const undoToast = useUndoToast()
+  const [hiddenItemIds, setHiddenItemIds] = useState<ReadonlySet<string>>(() => new Set())
+  const visibleItems = useMemo(
+    () => (hiddenItemIds.size === 0 ? items : items.filter((item) => !hiddenItemIds.has(item.id))),
+    [hiddenItemIds, items]
+  )
+  const itemsRef = useRef(items)
+  useEffect(() => {
+    itemsRef.current = items
+  }, [items])
+
+  const setItemHidden = useCallback((itemId: string, hidden: boolean) => {
+    setHiddenItemIds((current) => {
+      const next = new Set(current)
+      if (hidden) next.add(itemId)
+      else next.delete(itemId)
+      return next
+    })
+  }, [])
+
+  const swipeRemoveItem = (item: ListItem) => {
+    setItemHidden(item.id, true)
+    undoToast.show(`${item.product?.title || 'Producto'} eliminado`, {
+      onUndo: () => setItemHidden(item.id, false),
+      onCommit: () => {
+        void removeItem(item.id, { confirm: false }).finally(() => setItemHidden(item.id, false))
+      },
+    })
+  }
+
+  const swipeToggleItem = (item: ListItem) => {
+    void toggleChecked(item)
+    const title = item.product?.title || 'Producto'
+    undoToast.show(item.checked ? `${title} vuelve a Por comprar` : `${title} al carrito`, {
+      onUndo: () => {
+        const current = itemsRef.current.find((currentItem) => currentItem.id === item.id)
+        if (current && current.checked !== item.checked) void toggleChecked(current)
+      },
+    })
+  }
+
   const {
     uncheckedItems,
     checkedItems,
@@ -517,7 +571,7 @@ export default function ListDetailPage() {
     progress,
     filteredProducts,
     suggestedProducts,
-  } = useListDerivedState({ items, products, productSearch })
+  } = useListDerivedState({ items: visibleItems, products, productSearch })
   // Look the item up live so realtime changes show in the open modal; if it is
   // removed meanwhile, the modal closes with it.
   const detailItem = itemDetail ? items.find((item) => item.id === itemDetail.itemId) ?? null : null
@@ -725,6 +779,8 @@ export default function ListDetailPage() {
                           onToggleChecked={(nextItem) => void toggleChecked(nextItem)}
                           onUpdateQuantity={(nextItem, delta) => void updateQuantity(nextItem, delta)}
                           onRemove={(itemId) => void removeItem(itemId)}
+                          onSwipeToggle={swipeToggleItem}
+                          onSwipeRemove={swipeRemoveItem}
                           onLongPress={openItemDetail}
                           onLongPressDrag={(_item, origin, current) => {
                             // The detail opened on the press; moving turns it into a drag.
@@ -772,6 +828,8 @@ export default function ListDetailPage() {
                           item={item}
                           updating={updatingItems.has(item.id)}
                           onToggleChecked={(nextItem) => void toggleChecked(nextItem)}
+                          onSwipeToggle={swipeToggleItem}
+                          onSwipeRemove={swipeRemoveItem}
                           onLongPress={openItemDetail}
                           onLongPressDrag={(_item, origin, current) => {
                             // The detail opened on the press; moving turns it into a drag.
@@ -983,7 +1041,9 @@ export default function ListDetailPage() {
         )}
       </div>
 
+      <PullToRefreshIndicator {...pullToRefresh} />
       <Toast message={successMessage} />
+      <UndoToast entryId={undoToast.entry?.id} message={undoToast.entry?.message} onUndo={undoToast.undo} />
 
       <FloatingActionButton
         visible={!showAddProduct}

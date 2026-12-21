@@ -101,3 +101,40 @@ export function reconcileLists(previous: DashboardList[], incoming: DashboardLis
 export function publishDashboardListEvent(userId: string, listId: string, action: string) {
   return publishUserListsChanged(userId, listId, action)
 }
+
+/**
+ * Copies a list into a new list owned by `ownerId`, keeping the products,
+ * quantities and order; nothing is in the cart. If the items cannot be
+ * copied the new list is deleted again, so no half copy is left behind.
+ */
+export async function duplicateShoppingList(source: Pick<ShoppingList, 'id' | 'name'>, ownerId: string) {
+  const supabase = getSupabaseClient()
+  const { data: items, error: itemsError } = await supabase
+    .from('shopping_list_items')
+    .select('product_id, quantity, position, created_at')
+    .eq('list_id', source.id)
+  if (itemsError) return { data: null, error: itemsError }
+
+  const { data: created, error: createError } = await createShoppingList(`${source.name} (copia)`, ownerId)
+  if (createError || !created) return { data: null, error: createError }
+
+  const ordered = [...(items ?? [])].sort(
+    (a, b) => (a.position ?? Number.MAX_SAFE_INTEGER) - (b.position ?? Number.MAX_SAFE_INTEGER) || String(a.created_at).localeCompare(String(b.created_at))
+  )
+  if (ordered.length > 0) {
+    const { error: insertError } = await supabase.from('shopping_list_items').insert(
+      ordered.map((item, index) => ({
+        list_id: created.id,
+        product_id: item.product_id,
+        quantity: item.quantity,
+        checked: false,
+        position: index,
+      }))
+    )
+    if (insertError) {
+      await supabase.from('shopping_lists').delete().eq('id', created.id)
+      return { data: null, error: insertError }
+    }
+  }
+  return { data: created as ShoppingList, error: null }
+}

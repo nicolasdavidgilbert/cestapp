@@ -5,6 +5,13 @@ import { useRouter } from 'next/navigation'
 import MobileDashboardNav from '@/src/layout/MobileDashboardNav'
 import { AccountDeletionBanner } from '@/src/features/dashboard/components/AccountDeletionBanner'
 import { CreateListModal } from '@/src/features/dashboard/components/CreateListModal'
+import { ListQuickActionsSheet } from '@/src/features/dashboard/components/ListQuickActionsSheet'
+import { Toast } from '@/src/components/atoms/Toast'
+import { PullToRefreshIndicator } from '@/src/components/atoms/PullToRefreshIndicator'
+import { usePullToRefresh } from '@/src/hooks/usePullToRefresh'
+import { deleteShoppingList, fetchListShareMembers, publishListRealtimeEvent, publishUserListsRealtimeEvent, updateShoppingListName } from '@/src/features/dashboard/services/listDetailService'
+import { getListChannel } from '@/src/features/dashboard/services/realtimeService'
+import { useTimedValue } from '@/src/hooks/useTimedValue'
 import { DashboardListCard } from '@/src/features/dashboard/components/DashboardListCard'
 import { FloatingActionButton } from '@/src/components/atoms/FloatingActionButton'
 import { DragHandle } from '@/src/components/atoms/DragHandle'
@@ -13,7 +20,7 @@ import { EmptyState, InlineAlert, ProtectedPageLoader } from '@/src/components/a
 import { CollectionPageHeader } from '@/src/components/organisms/CollectionPageHeader'
 import type { DashboardList, ShoppingList, ShoppingListShare } from '@/src/features/dashboard/types'
 import type { CollectionLoadResult } from '@/src/types/collection'
-import { createShoppingList, fetchListShares, fetchOwnLists, fetchSharedLists, fetchUserListPositions, mergeDashboardLists, publishDashboardListEvent, reconcileLists, reorderUserLists, sortDashboardLists } from '@/src/features/dashboard/services/listsService'
+import { createShoppingList, duplicateShoppingList, fetchListShares, fetchOwnLists, fetchSharedLists, fetchUserListPositions, mergeDashboardLists, publishDashboardListEvent, reconcileLists, reorderUserLists, sortDashboardLists } from '@/src/features/dashboard/services/listsService'
 import { useDashboardListsRealtime } from '@/src/features/dashboard/hooks/useDashboardListsRealtime'
 import { useDashboardListsDerivedState } from '@/src/features/dashboard/hooks/useDashboardListsDerivedState'
 import { useCachedCollection } from '@/src/hooks/useCachedCollection'
@@ -31,6 +38,10 @@ export default function DashboardPage() {
   const [newListName, setNewListName] = useState('')
   const [creating, setCreating] = useState(false)
   const [showCreateModal, setShowCreateModal] = useState(false)
+  const [quickActionsList, setQuickActionsList] = useState<DashboardList | null>(null)
+  const [quickActionBusy, setQuickActionBusy] = useState(false)
+  const { value: successMessage, show: showSuccess } = useTimedValue('', 1800)
+  const closeQuickActions = useCallback(() => setQuickActionsList(null), [])
   const fetchDashboardLists = useCallback(async (userId: string): Promise<CollectionLoadResult<DashboardList>> => {
     const { data: ownLists, error: ownError } = await fetchOwnLists(userId)
 
@@ -92,6 +103,9 @@ export default function DashboardPage() {
     refreshUser,
   })
 
+  const refreshLists = useCallback(() => loadLists({ force: true, keepCurrentUI: true }), [loadLists])
+  const pullToRefresh = usePullToRefresh(refreshLists, { disabled: showCreateModal })
+
   const handleDashboardListsChanged = useCallback(() => {
     void loadLists({ keepCurrentUI: true })
   }, [loadLists])
@@ -128,6 +142,79 @@ export default function DashboardPage() {
   }
 
   const { filteredLists } = useDashboardListsDerivedState({ lists, search })
+
+  /** Tells the members of a list (and this user's other devices) that it changed. */
+  async function notifyListMembers(listId: string, action: string) {
+    if (!user) return
+    const { data: members } = await fetchListShareMembers(listId)
+    const memberIds = ((members as { user_id?: string }[] | null) ?? []).flatMap((member) => (member.user_id ? [member.user_id] : []))
+    await Promise.allSettled([
+      publishDashboardListEvent(user.id, listId, action),
+      ...memberIds.map((memberId) => publishUserListsRealtimeEvent(memberId, listId, action, user.id)),
+    ])
+  }
+
+  async function renameListQuick(list: DashboardList, name: string) {
+    setQuickActionBusy(true)
+    setError('')
+    const { error: renameError } = await updateShoppingListName(list.id, name)
+    setQuickActionBusy(false)
+    if (renameError) {
+      setError(renameError.message)
+      return
+    }
+    setLists((current) => current.map((currentList) => (currentList.id === list.id ? { ...currentList, name } : currentList)))
+    setQuickActionsList(null)
+    showSuccess('Lista renombrada')
+    await Promise.allSettled([
+      publishListRealtimeEvent(getListChannel(list.id), 'list_changed', {
+        action: 'list_renamed',
+        list_name: name,
+        list_id: list.id,
+        user_id: user?.id,
+        timestamp: new Date().toISOString(),
+      }),
+      notifyListMembers(list.id, 'updated'),
+    ])
+  }
+
+  async function duplicateListQuick(list: DashboardList) {
+    if (!user) return
+    setQuickActionBusy(true)
+    setError('')
+    const { data, error: duplicateError } = await duplicateShoppingList(list, user.id)
+    setQuickActionBusy(false)
+    if (duplicateError || !data) {
+      setError(duplicateError?.message ?? 'No se pudo duplicar la lista.')
+      return
+    }
+    setQuickActionsList(null)
+    showSuccess('Lista duplicada')
+    await publishDashboardListEvent(user.id, data.id, 'created')
+    void loadLists({ force: true, keepCurrentUI: true })
+  }
+
+  async function deleteListQuick(list: DashboardList) {
+    if (!window.confirm(`¿Eliminar la lista «${list.name}»?`)) return
+    setQuickActionBusy(true)
+    setError('')
+    // Members are read before the delete, which removes their access.
+    const { data: members } = await fetchListShareMembers(list.id)
+    const { error: deleteError } = await deleteShoppingList(list.id)
+    setQuickActionBusy(false)
+    if (deleteError) {
+      setError(deleteError.message)
+      return
+    }
+    setLists((current) => current.filter((currentList) => currentList.id !== list.id))
+    setQuickActionsList(null)
+    showSuccess('Lista eliminada')
+    const memberIds = ((members as { user_id?: string }[] | null) ?? []).flatMap((member) => (member.user_id ? [member.user_id] : []))
+    await Promise.allSettled([
+      user ? publishDashboardListEvent(user.id, list.id, 'deleted') : Promise.resolve(),
+      ...memberIds.map((memberId) => publishUserListsRealtimeEvent(memberId, list.id, 'deleted', user?.id)),
+    ])
+  }
 
   // Reordering is off while searching: only part of the lists is on screen.
   const searching = search.trim().length > 0
@@ -197,16 +284,24 @@ export default function DashboardPage() {
           ) : (
             <section className="grid gap-6 sm:grid-cols-2">
               {searching
-                ? filteredLists.map((list) => <DashboardListCard key={list.id} list={list} />)
+                ? filteredLists.map((list) => (
+                    <LongPressArea key={list.id} onLongPress={() => setQuickActionsList(list)}>
+                      <DashboardListCard list={list} />
+                    </LongPressArea>
+                  ))
                 : sortableLists.order.map((id) => {
                     const list = listsById.get(id)
                     if (!list) return null
                     return (
-                      // Long press and move drags the card, like its handle.
+                      // Long press opens the quick actions; long press and move drags the card.
                       <LongPressArea
                         key={id}
                         ref={sortableLists.getItemRef(id)}
-                        onDragStart={(origin, current) => sortableLists.startDrag(id, origin, current)}
+                        onLongPress={() => setQuickActionsList(list)}
+                        onDragStart={(origin, current) => {
+                          setQuickActionsList(null)
+                          sortableLists.startDrag(id, origin, current)
+                        }}
                         className="relative"
                       >
                         <DashboardListCard list={list} />
@@ -231,6 +326,22 @@ export default function DashboardPage() {
         onClick={() => setShowCreateModal(true)}
         className="bottom-28 z-60!"
       />
+
+      {quickActionsList && (
+        <ListQuickActionsSheet
+          key={quickActionsList.id}
+          list={quickActionsList}
+          busy={quickActionBusy}
+          onClose={closeQuickActions}
+          onOpen={() => router.push(`/dashboard/${quickActionsList.id}`)}
+          onShare={() => router.push(`/dashboard/${quickActionsList.id}#gestion`)}
+          onDuplicate={() => void duplicateListQuick(quickActionsList)}
+          onRename={(name) => void renameListQuick(quickActionsList, name)}
+          onDelete={() => void deleteListQuick(quickActionsList)}
+        />
+      )}
+      <PullToRefreshIndicator {...pullToRefresh} />
+      <Toast message={successMessage} />
 
       <CreateListModal
         open={showCreateModal}

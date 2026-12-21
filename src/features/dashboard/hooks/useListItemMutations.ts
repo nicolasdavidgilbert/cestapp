@@ -213,11 +213,12 @@ export function useListItemMutations({
     }
   }
 
-  async function removeItem(itemId: string) {
+  /** `confirm: false` when the user already had a chance to undo (a swipe). */
+  async function removeItem(itemId: string, { confirm = true }: { confirm?: boolean } = {}) {
     const previousItem = items.find((item) => item.id === itemId)
     const previousIndex = items.findIndex((item) => item.id === itemId)
     const itemLabel = previousItem?.product?.title || 'este producto'
-    if (!window.confirm(`Quitar ${itemLabel} de la lista?`)) return
+    if (confirm && !window.confirm(`Quitar ${itemLabel} de la lista?`)) return
 
     setItems((current) => current.filter((item) => item.id !== itemId))
     setUpdatingItems((previous) => new Set(previous).add(itemId))

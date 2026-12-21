@@ -16,12 +16,27 @@ type LongPressOptions<T extends HTMLElement> = {
    * `origin` is where the press began, `current` where the pointer is now.
    */
   onDragStart?: (element: T, origin: DragPointer, current: DragPointer) => void
+  /**
+   * Horizontal swipe before the press is armed: `onMove` gets the horizontal
+   * offset while the pointer moves, `onEnd` the final one (0 if cancelled).
+   */
+  onSwipe?: { onMove: (dx: number) => void; onEnd: (dx: number) => void }
 }
 
-type Press<T> = { element: T; pointerId: number; x: number; y: number; pageX: number; pageY: number; armed: boolean }
+type Press<T> = {
+  element: T
+  pointerId: number
+  x: number
+  y: number
+  pageX: number
+  pageY: number
+  armed: boolean
+  swiping: boolean
+}
 
 /**
- * Long press with Pointer Events (touch, mouse and pen). Holding still for
+ * Long press with Pointer Events (touch, mouse and pen). Moving sideways
+ * before the press is armed is a swipe, if `onSwipe` is given. Holding still for
  * `delay` arms the press: a short vibration and a slight lift, and from then
  * on moving calls `onDragStart`. Holding still for `openDelay` more calls
  * `onLongPress`, without waiting for the release. Moving before the press is
@@ -30,17 +45,17 @@ type Press<T> = { element: T; pointerId: number; x: number; y: number; pageX: nu
  */
 export function useLongPress<T extends HTMLElement>(
   onLongPress: ((element: T) => void) | undefined,
-  { delay = 600, openDelay = 250, moveTolerance = 10, onDragStart }: LongPressOptions<T> = {}
+  { delay = 600, openDelay = 250, moveTolerance = 10, onDragStart, onSwipe }: LongPressOptions<T> = {}
 ) {
   const pressRef = useRef<Press<T> | null>(null)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const swallowClickRef = useRef(false)
   const removeListenersRef = useRef<(() => void) | null>(null)
-  const callbacksRef = useRef({ onLongPress, onDragStart })
+  const callbacksRef = useRef({ onLongPress, onDragStart, onSwipe })
 
   useEffect(() => {
-    callbacksRef.current = { onLongPress, onDragStart }
-  }, [onDragStart, onLongPress])
+    callbacksRef.current = { onLongPress, onDragStart, onSwipe }
+  }, [onDragStart, onLongPress, onSwipe])
 
   /** Ends the press: stops the timer, drops the lift and the listeners. */
   const end = useCallback(() => {
@@ -68,6 +83,7 @@ export function useLongPress<T extends HTMLElement>(
         pageX: event.pageX,
         pageY: event.pageY,
         armed: false,
+        swiping: false,
       }
       pressRef.current = press
 
@@ -91,8 +107,24 @@ export function useLongPress<T extends HTMLElement>(
       // the modal), and the element may move in the DOM once a drag starts.
       const onMove = (moveEvent: PointerEvent) => {
         if (moveEvent.pointerId !== press.pointerId) return
-        if (Math.hypot(moveEvent.clientX - press.x, moveEvent.clientY - press.y) <= moveTolerance) return
+        const dx = moveEvent.clientX - press.x
+        const dy = moveEvent.clientY - press.y
+        if (press.swiping) {
+          callbacksRef.current.onSwipe?.onMove(dx)
+          return
+        }
+        if (Math.hypot(dx, dy) <= moveTolerance) return
         if (!press.armed) {
+          // Mostly sideways: a swipe. Otherwise a scroll, which cancels.
+          if (callbacksRef.current.onSwipe && Math.abs(dx) > Math.abs(dy)) {
+            if (timerRef.current) clearTimeout(timerRef.current)
+            timerRef.current = null
+            press.swiping = true
+            swallowClickRef.current = true
+            window.getSelection()?.removeAllRanges()
+            callbacksRef.current.onSwipe.onMove(dx)
+            return
+          }
           end()
           return
         }
@@ -105,13 +137,18 @@ export function useLongPress<T extends HTMLElement>(
         )
       }
       const onEnd = (endEvent: PointerEvent) => {
-        if (endEvent.pointerId === press.pointerId) end()
+        if (endEvent.pointerId !== press.pointerId) return
+        end()
+        if (press.swiping) {
+          const dx = endEvent.type === 'pointercancel' ? 0 : endEvent.clientX - press.x
+          callbacksRef.current.onSwipe?.onEnd(dx)
+        }
       }
-      // While pressing nothing gets selected, and an armed press does not
-      // scroll the page when the finger starts to move.
+      // While pressing nothing gets selected, and an armed press or a swipe
+      // does not scroll the page when the finger moves.
       const preventSelection = (selectEvent: Event) => selectEvent.preventDefault()
       const preventArmedScroll = (touchEvent: TouchEvent) => {
-        if (press.armed) touchEvent.preventDefault()
+        if (press.armed || press.swiping) touchEvent.preventDefault()
       }
       window.addEventListener('pointermove', onMove)
       window.addEventListener('pointerup', onEnd)
