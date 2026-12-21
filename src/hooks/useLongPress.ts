@@ -5,8 +5,10 @@ import type { DragEvent as ReactDragEvent, MouseEvent as ReactMouseEvent, Pointe
 import type { DragPointer } from '@/src/hooks/useSortable'
 
 type LongPressOptions<T extends HTMLElement> = {
-  /** Milliseconds the pointer must stay still before the press fires. */
+  /** Milliseconds the pointer must stay still before the press is armed (vibration, lift, drag ready). */
   delay?: number
+  /** Further milliseconds, still and pressed, before `onLongPress` is called. */
+  openDelay?: number
   /** Pixels the pointer may drift before the press is cancelled (a scroll) or, once armed, becomes a drag. */
   moveTolerance?: number
   /**
@@ -20,16 +22,15 @@ type Press<T> = { element: T; pointerId: number; x: number; y: number; pageX: nu
 
 /**
  * Long press with Pointer Events (touch, mouse and pen). Holding still for
- * `delay` arms the press with a short vibration and calls `onLongPress` right
- * away, without waiting for the release (with no `onLongPress`, the element
- * lifts slightly instead). Moving after that, still pressed, calls
- * `onDragStart`. Moving before the press is armed cancels it, so scrolling
- * still works. The click after an armed press is swallowed, and no text is
- * selected.
+ * `delay` arms the press: a short vibration and a slight lift, and from then
+ * on moving calls `onDragStart`. Holding still for `openDelay` more calls
+ * `onLongPress`, without waiting for the release. Moving before the press is
+ * armed cancels it, so scrolling still works. The click after an armed press
+ * is swallowed, and no text is selected.
  */
 export function useLongPress<T extends HTMLElement>(
   onLongPress: ((element: T) => void) | undefined,
-  { delay = 600, moveTolerance = 10, onDragStart }: LongPressOptions<T> = {}
+  { delay = 600, openDelay = 500, moveTolerance = 10, onDragStart }: LongPressOptions<T> = {}
 ) {
   const pressRef = useRef<Press<T> | null>(null)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -76,9 +77,14 @@ export function useLongPress<T extends HTMLElement>(
         swallowClickRef.current = true
         window.getSelection()?.removeAllRanges()
         navigator.vibrate?.(12)
-        const longPress = callbacksRef.current.onLongPress
-        if (longPress) longPress(press.element)
-        else press.element.style.scale = '1.02'
+        press.element.style.scale = '1.02'
+        if (!callbacksRef.current.onLongPress) return
+        timerRef.current = setTimeout(() => {
+          timerRef.current = null
+          // Drop the lift first: the detail starts from the row at rest.
+          press.element.style.scale = ''
+          callbacksRef.current.onLongPress?.(press.element)
+        }, openDelay)
       }, delay)
 
       // On the window and the document: the release may land elsewhere (on
@@ -120,7 +126,7 @@ export function useLongPress<T extends HTMLElement>(
         document.removeEventListener('touchmove', preventArmedScroll)
       }
     },
-    [delay, end, moveTolerance]
+    [delay, end, moveTolerance, openDelay]
   )
 
   const onClickCapture = useCallback((event: ReactMouseEvent<T>) => {
