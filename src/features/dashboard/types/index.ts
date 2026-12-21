@@ -11,6 +11,9 @@ export type ListItem = {
   product_id: string
   quantity: number
   checked: boolean
+  /** Manual order within the list, shared by its members. */
+  position?: number | null
+  created_at?: string
   product?: ProductSummary
 }
 
@@ -45,6 +48,7 @@ export type RealtimeListItem = {
   product_id: string
   quantity: number
   checked: boolean
+  position?: number | null
   product?: RealtimeProduct
 }
 
@@ -54,6 +58,7 @@ export type ListChangedRealtimePayload = RealtimePayload & {
   item?: RealtimeListItem
   item_id?: string
   list_name?: string
+  ordered_item_ids?: string[]
   product?: RealtimeProduct
   product_id?: string
   quantity?: number
@@ -123,6 +128,7 @@ export type ListItemRowProps = {
   onUpdateQuantity: (item: ListItem, delta: number) => void
   onRemove: (itemId: string) => void
   onLongPress?: (item: ListItem, element: HTMLElement) => void
+  dragHandle?: ReactNode
 }
 
 export type CheckedListItemRowProps = {
@@ -130,6 +136,7 @@ export type CheckedListItemRowProps = {
   updating: boolean
   onToggleChecked: (item: ListItem) => void
   onLongPress?: (item: ListItem, element: HTMLElement) => void
+  dragHandle?: ReactNode
 }
 
 export type ListItemDetailModalProps = {

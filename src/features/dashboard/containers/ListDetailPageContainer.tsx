@@ -1,5 +1,5 @@
 'use client'
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useMemo } from 'react'
 import { useRouter, useParams } from 'next/navigation'
 import Link from 'next/link'
 import { useListRealtime } from '@/src/features/dashboard/hooks/useListRealtime'
@@ -10,6 +10,8 @@ import { PrimaryButton, TextInput } from '@/src/components/atoms/FormControls'
 import { UserAvatar } from '@/src/components/atoms/UserAvatar'
 import { AddProductModal } from '@/src/features/dashboard/components/list/AddProductModal'
 import { FloatingActionButton } from '@/src/components/atoms/FloatingActionButton'
+import { DragHandle } from '@/src/components/atoms/DragHandle'
+import { useSortable } from '@/src/hooks/useSortable'
 import { CheckedListItemRow, PendingListItemRow } from '@/src/features/dashboard/components/list/ListItemRow'
 import { ListItemDetailModal } from '@/src/features/dashboard/components/list/ListItemDetailModal'
 import { Toast } from '@/src/components/atoms/Toast'
@@ -21,7 +23,7 @@ import type { ProductSummary } from '@/src/types/product'
 import { getListChannel } from '@/src/features/dashboard/services/realtimeService'
 import { createOptimisticId, parseOptionalPrice } from '@/src/utils/productValues'
 import { firstRpcRow } from '@/src/utils/rpc'
-import { createInviteLinkRecord, createProductForList, deleteListShare, deleteShoppingList, fetchListItemByProduct, fetchListProductSummary, formatInviteStatus, getInviteExpiryDate, inviteExpiryOptions, publishListRealtimeEvent, publishUserListsRealtimeEvent, revokeInviteLinkRecord, shareListWithEmail, updateShoppingListName } from '@/src/features/dashboard/services/listDetailService'
+import { createInviteLinkRecord, createProductForList, reorderListItems, deleteListShare, deleteShoppingList, fetchListItemByProduct, fetchListProductSummary, formatInviteStatus, getInviteExpiryDate, inviteExpiryOptions, publishListRealtimeEvent, publishUserListsRealtimeEvent, revokeInviteLinkRecord, shareListWithEmail, updateShoppingListName } from '@/src/features/dashboard/services/listDetailService'
 
 
 export default function ListDetailPage() {
@@ -175,6 +177,20 @@ export default function ListDetailPage() {
 
           setItems((current) =>
             current.map((item) => (item.id === payload.item_id ? { ...item, quantity: payload.quantity! } : item))
+          )
+          return
+        }
+
+        case 'items_reordered': {
+          const orderedIds = payload.ordered_item_ids
+          if (!Array.isArray(orderedIds)) {
+            void loadData()
+            return
+          }
+
+          const positions = new Map(orderedIds.map((id, index) => [id, index]))
+          setItems((current) =>
+            current.map((item) => (positions.has(item.id) ? { ...item, position: positions.get(item.id) } : item))
           )
           return
         }
@@ -504,6 +520,38 @@ export default function ListDetailPage() {
   // removed meanwhile, the modal closes with it.
   const detailItem = itemDetail ? items.find((item) => item.id === itemDetail.itemId) ?? null : null
 
+  // Manual order, shared with the list's members: applied at once, saved in
+  // one call and broadcast; undone if it cannot be saved.
+  const reorderItems = useCallback(
+    async (orderedIds: string[]) => {
+      const previous = items
+      const positions = new Map(orderedIds.map((id, index) => [id, index]))
+      setItems((current) =>
+        current.map((item) => (positions.has(item.id) ? { ...item, position: positions.get(item.id) } : item))
+      )
+      const { error: reorderError } = await reorderListItems(listId, orderedIds)
+      if (reorderError) {
+        setItems(previous)
+        setError('No se pudo guardar el orden de los productos. Inténtalo de nuevo.')
+        return
+      }
+      await publishListEvent('list_changed', { action: 'items_reordered', ordered_item_ids: orderedIds })
+    },
+    [items, listId, publishListEvent, setError, setItems]
+  )
+  const pendingIds = useMemo(() => uncheckedItems.map((item) => item.id), [uncheckedItems])
+  const checkedIds = useMemo(() => checkedItems.map((item) => item.id), [checkedItems])
+  const itemsById = useMemo(() => new Map(items.map((item) => [item.id, item])), [items])
+  // Each section is reordered on its own; the saved order keeps "Por comprar" first.
+  const pendingSortable = useSortable({
+    ids: pendingIds,
+    onReorder: (orderedIds) => void reorderItems([...orderedIds, ...checkedIds]),
+  })
+  const checkedSortable = useSortable({
+    ids: checkedIds,
+    onReorder: (orderedIds) => void reorderItems([...pendingIds, ...orderedIds]),
+  })
+
   useListRealtime({
     canManageMembers,
     listId,
@@ -664,17 +712,29 @@ export default function ListDetailPage() {
                   <div className="space-y-3">
                     <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-secondary ml-1">Por comprar</p>
                     <div className="space-y-3">
-                      {uncheckedItems.map((item) => (
+                      {pendingSortable.order.map((id) => {
+                        const item = itemsById.get(id)
+                        if (!item) return null
+                        return (
+                        <div key={id} ref={pendingSortable.getItemRef(id)}>
                         <PendingListItemRow
-                          key={item.id}
                           item={item}
                           updating={updatingItems.has(item.id)}
                           onToggleChecked={(nextItem) => void toggleChecked(nextItem)}
                           onUpdateQuantity={(nextItem, delta) => void updateQuantity(nextItem, delta)}
                           onRemove={(itemId) => void removeItem(itemId)}
                           onLongPress={openItemDetail}
+                          dragHandle={
+                            <DragHandle
+                              handleProps={pendingSortable.getHandleProps(id)}
+                              label={`Reordenar ${item.product?.title ?? 'producto'}`}
+                              dragging={pendingSortable.draggingId === id}
+                            />
+                          }
                         />
-                      ))}
+                        </div>
+                        )
+                      })}
                     </div>
                   </div>
                 )}
@@ -696,15 +756,27 @@ export default function ListDetailPage() {
                       </button>
                     </div>
                     <div className="space-y-3">
-                      {checkedItems.map((item) => (
+                      {checkedSortable.order.map((id) => {
+                        const item = itemsById.get(id)
+                        if (!item) return null
+                        return (
+                        <div key={id} ref={checkedSortable.getItemRef(id)}>
                         <CheckedListItemRow
-                          key={item.id}
                           item={item}
                           updating={updatingItems.has(item.id)}
                           onToggleChecked={(nextItem) => void toggleChecked(nextItem)}
                           onLongPress={openItemDetail}
+                          dragHandle={
+                            <DragHandle
+                              handleProps={checkedSortable.getHandleProps(id)}
+                              label={`Reordenar ${item.product?.title ?? 'producto'}`}
+                              dragging={checkedSortable.draggingId === id}
+                            />
+                          }
                         />
-                      ))}
+                        </div>
+                        )
+                      })}
                     </div>
                   </div>
                 )}

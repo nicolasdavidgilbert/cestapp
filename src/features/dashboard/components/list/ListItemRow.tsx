@@ -8,7 +8,7 @@ function useItemLongPress(item: ListItem, onLongPress?: (item: ListItem, element
   return onLongPress ? handlers : undefined
 }
 
-export function PendingListItemRow({ item, updating, onToggleChecked, onUpdateQuantity, onRemove, onLongPress }: ListItemRowProps) {
+export function PendingListItemRow({ item, updating, onToggleChecked, onUpdateQuantity, onRemove, onLongPress, dragHandle }: ListItemRowProps) {
   const longPress = useItemLongPress(item, onLongPress)
   return (
     <div
@@ -16,6 +16,7 @@ export function PendingListItemRow({ item, updating, onToggleChecked, onUpdateQu
       className="group relative flex min-h-20 items-center justify-between gap-3 rounded-2xl border border-border bg-muted/20 p-3 backdrop-blur-sm transition-all select-none [-webkit-touch-callout:none] hover:bg-muted/40 active:scale-[0.99] sm:p-4"
     >
       <div className="flex min-w-0 flex-1 items-center gap-3 sm:gap-4">
+        {dragHandle}
         <button
           type="button"
           onClick={() => onToggleChecked(item)}
@@ -73,7 +74,7 @@ export function PendingListItemRow({ item, updating, onToggleChecked, onUpdateQu
   )
 }
 
-export function CheckedListItemRow({ item, updating, onToggleChecked, onLongPress }: CheckedListItemRowProps) {
+export function CheckedListItemRow({ item, updating, onToggleChecked, onLongPress, dragHandle }: CheckedListItemRowProps) {
   const longPress = useItemLongPress(item, onLongPress)
   return (
     <div
@@ -81,6 +82,7 @@ export function CheckedListItemRow({ item, updating, onToggleChecked, onLongPres
       className="group relative flex items-center justify-between rounded-2xl border border-border bg-muted/30 p-4 transition-all select-none [-webkit-touch-callout:none] hover:bg-muted/50 active:scale-[0.99]"
     >
       <div className="flex items-center gap-4 flex-1">
+        {dragHandle}
         <button
           type="button"
           onClick={() => onToggleChecked(item)}

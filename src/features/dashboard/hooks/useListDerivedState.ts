@@ -1,12 +1,24 @@
 'use client'
 
 import { useMemo } from 'react'
-import type { ListDerivedState, ListDerivedStateInput } from '@/src/features/dashboard/types'
+import type { ListDerivedState, ListDerivedStateInput, ListItem } from '@/src/features/dashboard/types'
+
+/**
+ * Manual order first; items without a position yet (just added, before the
+ * server assigns one) go last, oldest first.
+ */
+function compareListItems(a: ListItem, b: ListItem) {
+  const positionA = a.position ?? Number.MAX_SAFE_INTEGER
+  const positionB = b.position ?? Number.MAX_SAFE_INTEGER
+  if (positionA !== positionB) return positionA - positionB
+  return (a.created_at ?? '\uffff').localeCompare(b.created_at ?? '\uffff')
+}
 
 export function useListDerivedState({ items, products, productSearch }: ListDerivedStateInput): ListDerivedState {
   return useMemo(() => {
-    const uncheckedItems = items.filter((item) => !item.checked)
-    const checkedItems = items.filter((item) => item.checked)
+    const orderedItems = [...items].sort(compareListItems)
+    const uncheckedItems = orderedItems.filter((item) => !item.checked)
+    const checkedItems = orderedItems.filter((item) => item.checked)
     const checkedTotal = checkedItems.reduce(
       (sum, item) => sum + (item.product?.current_price || 0) * item.quantity,
       0

@@ -143,6 +143,14 @@ export function fetchListProductSummary(productId: string) {
   return getSupabaseClient().from('products').select('id, title, current_price').eq('id', productId).single()
 }
 
+/** Saves the manual order of a list's items (ids in their new order). */
+export function reorderListItems(listId: string, orderedItemIds: string[]) {
+  return getSupabaseClient().rpc('reorder_list_items', {
+    target_list_id: listId,
+    ordered_item_ids: orderedItemIds,
+  })
+}
+
 /**
  * Reads a product's description. Products RLS only lets the creator read the
  * row, so for a product another list member created this resolves to no row.

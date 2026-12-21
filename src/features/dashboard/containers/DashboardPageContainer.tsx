@@ -1,20 +1,22 @@
 'use client'
 
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import MobileDashboardNav from '@/src/layout/MobileDashboardNav'
 import { AccountDeletionBanner } from '@/src/features/dashboard/components/AccountDeletionBanner'
 import { CreateListModal } from '@/src/features/dashboard/components/CreateListModal'
 import { DashboardListCard } from '@/src/features/dashboard/components/DashboardListCard'
 import { FloatingActionButton } from '@/src/components/atoms/FloatingActionButton'
+import { DragHandle } from '@/src/components/atoms/DragHandle'
 import { EmptyState, InlineAlert, ProtectedPageLoader } from '@/src/components/atoms/AsyncPageState'
 import { CollectionPageHeader } from '@/src/components/organisms/CollectionPageHeader'
 import type { DashboardList, ShoppingList, ShoppingListShare } from '@/src/features/dashboard/types'
 import type { CollectionLoadResult } from '@/src/types/collection'
-import { createShoppingList, fetchListShares, fetchOwnLists, fetchSharedLists, mergeDashboardLists, publishDashboardListEvent, reconcileLists } from '@/src/features/dashboard/services/listsService'
+import { createShoppingList, fetchListShares, fetchOwnLists, fetchSharedLists, fetchUserListPositions, mergeDashboardLists, publishDashboardListEvent, reconcileLists, reorderUserLists, sortDashboardLists } from '@/src/features/dashboard/services/listsService'
 import { useDashboardListsRealtime } from '@/src/features/dashboard/hooks/useDashboardListsRealtime'
 import { useDashboardListsDerivedState } from '@/src/features/dashboard/hooks/useDashboardListsDerivedState'
 import { useCachedCollection } from '@/src/hooks/useCachedCollection'
+import { useSortable } from '@/src/hooks/useSortable'
 import { useProtectedUser } from '@/src/hooks/useProtectedUser'
 
 const LISTS_CACHE_TTL_MS = 5 * 60 * 1000
@@ -64,11 +66,16 @@ export default function DashboardPage() {
 
     const mergedLists = mergeDashboardLists(ownLists || [], (shares as ShoppingListShare[]) || [], sharedLists)
 
-    return { data: mergedLists }
+    // The user's own order. If it cannot be read the lists keep the default order.
+    const { data: positionRows } = await fetchUserListPositions()
+    const positions = new Map((positionRows || []).map((row) => [row.list_id as string, row.position as number]))
+
+    return { data: sortDashboardLists(mergedLists, positions) }
   }, [])
 
   const {
     items: lists,
+    setItems: setLists,
     loading,
     error,
     setError,
@@ -121,6 +128,28 @@ export default function DashboardPage() {
 
   const { filteredLists } = useDashboardListsDerivedState({ lists, search })
 
+  // Reordering is off while searching: only part of the lists is on screen.
+  const searching = search.trim().length > 0
+  const listIds = useMemo(() => lists.map((list) => list.id), [lists])
+  const listsById = useMemo(() => new Map(lists.map((list) => [list.id, list])), [lists])
+  const reorderLists = useCallback(
+    async (orderedIds: string[]) => {
+      const previous = lists
+      setLists(orderedIds.flatMap((id) => listsById.get(id) ?? []))
+      const { error: reorderError } = await reorderUserLists(orderedIds)
+      if (reorderError) {
+        setLists(previous)
+        setError('No se pudo guardar el orden de las listas. Inténtalo de nuevo.')
+      }
+    },
+    [lists, listsById, setError, setLists]
+  )
+  const sortableLists = useSortable({
+    ids: listIds,
+    onReorder: (orderedIds) => void reorderLists(orderedIds),
+    disabled: searching,
+  })
+
   if (authLoading || !user) {
     return <ProtectedPageLoader label="Sincronizando listas" />
   }
@@ -166,9 +195,24 @@ export default function DashboardPage() {
             />
           ) : (
             <section className="grid gap-6 sm:grid-cols-2">
-              {filteredLists.map((list) => (
-                <DashboardListCard key={list.id} list={list} />
-              ))}
+              {searching
+                ? filteredLists.map((list) => <DashboardListCard key={list.id} list={list} />)
+                : sortableLists.order.map((id) => {
+                    const list = listsById.get(id)
+                    if (!list) return null
+                    return (
+                      <div key={id} ref={sortableLists.getItemRef(id)} className="relative">
+                        <DashboardListCard list={list} />
+                        {/* Over the card's left padding, outside the link. */}
+                        <DragHandle
+                          handleProps={sortableLists.getHandleProps(id)}
+                          label={`Reordenar la lista ${list.name}`}
+                          dragging={sortableLists.draggingId === id}
+                          className="absolute top-1/2 left-0 -translate-y-1/2"
+                        />
+                      </div>
+                    )
+                  })}
             </section>
           )}
         </div>

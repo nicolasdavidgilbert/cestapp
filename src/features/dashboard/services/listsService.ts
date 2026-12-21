@@ -25,6 +25,31 @@ export function fetchSharedLists(sharedIds: string[]) {
     .order('updated_at', { ascending: false })
 }
 
+/** The user's own order of the dashboard lists (RLS returns only their rows). */
+export function fetchUserListPositions() {
+  return getSupabaseClient().from('user_list_positions').select('list_id, position')
+}
+
+/** Saves the user's order of the dashboard lists (ids in their new order). */
+export function reorderUserLists(orderedListIds: string[]) {
+  return getSupabaseClient().rpc('reorder_user_lists', { ordered_list_ids: orderedListIds })
+}
+
+/**
+ * Lists the user placed come in their order; lists without a place yet (new
+ * or newly shared) go first, by name, so they are easy to find.
+ */
+export function sortDashboardLists(lists: DashboardList[], positions: Map<string, number>) {
+  return [...lists].sort((a, b) => {
+    const positionA = positions.get(a.id)
+    const positionB = positions.get(b.id)
+    if (positionA === undefined && positionB === undefined) return a.name.localeCompare(b.name, 'es')
+    if (positionA === undefined) return -1
+    if (positionB === undefined) return 1
+    return positionA - positionB
+  })
+}
+
 export function createShoppingList(name: string, ownerId: string) {
   return getSupabaseClient()
     .from('shopping_lists')
