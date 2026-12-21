@@ -23,6 +23,7 @@ export function useLongPress<T extends HTMLElement>(
   const startRef = useRef<{ x: number; y: number } | null>(null)
   const firedRef = useRef(false)
   const callbackRef = useRef(onLongPress)
+  const releaseSelectionBlockRef = useRef<(() => void) | null>(null)
 
   useEffect(() => {
     callbackRef.current = onLongPress
@@ -34,24 +35,50 @@ export function useLongPress<T extends HTMLElement>(
     startRef.current = null
   }, [])
 
-  useEffect(() => clear, [clear])
+  // From press to release no text may be selected anywhere: the modal opens
+  // under the finger or cursor, and a held press would start selecting it.
+  // Listened on the document, because the release often lands on the modal.
+  const blockSelectionUntilRelease = useCallback(() => {
+    releaseSelectionBlockRef.current?.()
+    const preventSelection = (event: Event) => event.preventDefault()
+    const release = () => {
+      document.removeEventListener('selectstart', preventSelection, true)
+      document.removeEventListener('pointerup', release, true)
+      document.removeEventListener('pointercancel', release, true)
+      releaseSelectionBlockRef.current = null
+    }
+    document.addEventListener('selectstart', preventSelection, true)
+    document.addEventListener('pointerup', release, true)
+    document.addEventListener('pointercancel', release, true)
+    releaseSelectionBlockRef.current = release
+  }, [])
+
+  useEffect(
+    () => () => {
+      clear()
+      releaseSelectionBlockRef.current?.()
+    },
+    [clear]
+  )
 
   const onPointerDown = useCallback(
     (event: ReactPointerEvent<T>) => {
       if (event.pointerType === 'mouse' && event.button !== 0) return
       firedRef.current = false
       startRef.current = { x: event.clientX, y: event.clientY }
+      blockSelectionUntilRelease()
       const element = event.currentTarget
       if (timerRef.current) clearTimeout(timerRef.current)
       timerRef.current = setTimeout(() => {
         timerRef.current = null
         startRef.current = null
         firedRef.current = true
+        window.getSelection()?.removeAllRanges()
         navigator.vibrate?.(12)
         callbackRef.current(element)
       }, delay)
     },
-    [delay]
+    [blockSelectionUntilRelease, delay]
   )
 
   const onPointerMove = useCallback(

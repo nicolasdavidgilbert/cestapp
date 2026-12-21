@@ -27,8 +27,8 @@ export function PendingListItemRow({ item, updating, onToggleChecked, onUpdateQu
           </svg>
         </button>
         <div className="min-w-0 flex-1 space-y-0.5">
-          <h4 className="truncate text-sm font-bold text-foreground tracking-tight">{item.product?.title || 'Producto desconocido'}</h4>
-          <p className="text-xs font-semibold text-secondary/60">
+          <h4 data-detail-morph="title" className="truncate text-sm font-bold text-foreground tracking-tight">{item.product?.title || 'Producto desconocido'}</h4>
+          <p data-detail-morph="price" className="text-xs font-semibold text-secondary/60">
             {item.product?.current_price ? `${(item.product.current_price * item.quantity).toFixed(2)} EUR` : 'Sin precio'}
           </p>
         </div>
@@ -92,8 +92,8 @@ export function CheckedListItemRow({ item, updating, onToggleChecked, onLongPres
           </svg>
         </button>
         <div className="space-y-0.5">
-          <h4 className="text-sm font-bold text-foreground/75 tracking-tight line-through decoration-primary/50">{item.product?.title}</h4>
-          <p className="text-xs font-semibold text-muted-foreground">
+          <h4 data-detail-morph="title" className="text-sm font-bold text-foreground/75 tracking-tight line-through decoration-primary/50">{item.product?.title}</h4>
+          <p data-detail-morph="price" className="text-xs font-semibold text-muted-foreground">
             {item.product?.current_price ? `${(item.product.current_price * item.quantity).toFixed(2)} EUR` : '-'}
           </p>
         </div>

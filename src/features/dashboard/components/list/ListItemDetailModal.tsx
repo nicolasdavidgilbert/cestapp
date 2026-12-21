@@ -29,27 +29,82 @@ function transformFromOrigin(origin: HTMLElement, panel: HTMLElement) {
   return `translate(${dx}px, ${dy}px) scale(${from.width / to.width}, ${from.height / to.height})`
 }
 
-/**
- * Puts a copy of the row exactly where the row is, above the backdrop and the
- * panel, so its name and price stay readable while the panel morphs.
- */
-function mountRowGhost(origin: HTMLElement, container: HTMLElement) {
-  const rect = origin.getBoundingClientRect()
-  const ghost = origin.cloneNode(true) as HTMLElement
-  ghost.setAttribute('aria-hidden', 'true')
-  ghost.inert = true
-  Object.assign(ghost.style, {
+/** Fixed, non-interactive copy of an element at the given box, for animations. */
+function cloneAt(element: HTMLElement, rect: DOMRect, container: HTMLElement) {
+  const clone = element.cloneNode(true) as HTMLElement
+  clone.removeAttribute('id')
+  clone.setAttribute('aria-hidden', 'true')
+  clone.inert = true
+  Object.assign(clone.style, {
     position: 'fixed',
     left: `${rect.left}px`,
     top: `${rect.top}px`,
     width: `${rect.width}px`,
-    height: `${rect.height}px`,
     margin: '0',
     transform: 'none',
+    transformOrigin: '0 0',
     pointerEvents: 'none',
   })
-  container.replaceChildren(ghost)
+  container.append(clone)
+  return clone
+}
+
+/**
+ * Puts a copy of the row exactly where the row is, above the backdrop and the
+ * panel. Its name and price are left out: those travel on their own.
+ */
+function mountRowGhost(origin: HTMLElement, container: HTMLElement) {
+  const rect = origin.getBoundingClientRect()
+  const ghost = cloneAt(origin, rect, container)
+  ghost.style.height = `${rect.height}px`
+  ghost.querySelectorAll<HTMLElement>('[data-detail-morph]').forEach((element) => {
+    element.style.visibility = 'hidden'
+  })
   return ghost
+}
+
+/** Texts shown both in the row and in the modal, marked with data-detail-morph. */
+type MorphPair = { rowText: HTMLElement; modalText: HTMLElement; rowRect: DOMRect; modalRect: DOMRect; scale: number }
+
+function collectMorphPairs(origin: HTMLElement, panel: HTMLElement): MorphPair[] {
+  return Array.from(origin.querySelectorAll<HTMLElement>('[data-detail-morph]')).flatMap((rowText) => {
+    const modalText = panel.querySelector<HTMLElement>(`[data-detail-morph="${rowText.dataset.detailMorph}"]`)
+    if (!modalText) return []
+    const rowSize = parseFloat(getComputedStyle(rowText).fontSize)
+    const modalSize = parseFloat(getComputedStyle(modalText).fontSize)
+    if (!rowSize || !modalSize) return []
+    return [{ rowText, modalText, rowRect: rowText.getBoundingClientRect(), modalRect: modalText.getBoundingClientRect(), scale: modalSize / rowSize }]
+  })
+}
+
+/** Transform that moves an element sitting at `from` onto `to`, scaled. */
+function moveTo(from: DOMRect, to: DOMRect, scale: number) {
+  return `translate(${to.left - from.left}px, ${to.top - from.top}px) scale(${scale})`
+}
+
+/**
+ * Slides each shared text between its place in the row and in the modal: a
+ * copy of the row text and a copy of the modal text travel together and
+ * cross-fade, so the name and price move instead of blinking.
+ */
+function morphTexts(pairs: MorphPair[], container: HTMLElement, direction: 'open' | 'close', duration: number) {
+  return pairs.flatMap(({ rowText, modalText, rowRect, modalRect, scale }) => {
+    const options = { duration, easing: EASING, fill: 'forwards' as const }
+    const rowCopy = cloneAt(rowText, rowRect, container)
+    const modalCopy = cloneAt(modalText, modalRect, container)
+    const atModal = moveTo(rowRect, modalRect, scale)
+    const atRow = moveTo(modalRect, rowRect, 1 / scale)
+    // The real modal text stays hidden while its copy travels.
+    const hideModalText = modalText.animate([{ opacity: 0 }, { opacity: 0 }], { duration, fill: direction === 'close' ? 'forwards' : 'none' })
+    if (direction === 'open') {
+      rowCopy.animate([{ transform: 'none', opacity: 1 }, { opacity: 0, offset: 0.45 }, { transform: atModal, opacity: 0 }], options)
+      modalCopy.animate([{ transform: atRow, opacity: 0 }, { opacity: 1, offset: 0.45 }, { transform: 'none', opacity: 1 }], options)
+    } else {
+      modalCopy.animate([{ transform: 'none', opacity: 1 }, { opacity: 0, offset: 0.55 }, { transform: atRow, opacity: 0 }], options)
+      rowCopy.animate([{ transform: atModal, opacity: 0 }, { opacity: 1, offset: 0.55 }, { transform: 'none', opacity: 1 }], options)
+    }
+    return [rowCopy, modalCopy, hideModalText]
+  })
 }
 
 /**
@@ -99,23 +154,39 @@ export function ListItemDetailModal({ item, origin, onClose, description: provid
     // row's own styles are left untouched and come back on cancel).
     const hideOrigin = origin.animate([{ opacity: 0 }, { opacity: 0 }], { duration: 1, fill: 'forwards' })
     const reduced = prefersReducedMotion()
+    // Measure before anything moves: the panel is at its final place here.
+    const pairs = reduced ? [] : collectMorphPairs(origin, panel)
     const from = reduced ? null : transformFromOrigin(origin, panel)
 
     backdrop.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reduced ? 150 : 300, easing: 'ease-out' })
     if (from) {
       // The row copy fades out while the panel grows from under it and the
       // details fade in, so the row's data never leaves the screen.
+      ghostLayer.replaceChildren()
       const ghost = mountRowGhost(origin, ghostLayer)
       ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, delay: 170, easing: 'ease-in', fill: 'forwards' })
-        .onfinish = () => ghost.remove()
-      panel.animate([{ transform: from }, { transform: 'none' }], { duration: OPEN_MS, easing: EASING })
+      const travellers = morphTexts(pairs, ghostLayer, 'open', OPEN_MS)
+      panel.animate([{ transform: from }, { transform: 'none' }], { duration: OPEN_MS, easing: EASING }).onfinish = () => {
+        ghostLayer.replaceChildren()
+        travellers.forEach((traveller) => {
+          if (traveller instanceof Animation) traveller.cancel()
+        })
+      }
       content.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, delay: 160, easing: 'ease-out', fill: 'backwards' })
     } else {
       panel.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'ease-out' })
     }
     closeButtonRef.current?.focus({ preventScroll: true })
 
-    return () => hideOrigin.cancel()
+    return () => {
+      hideOrigin.cancel()
+      // Stop this run's animations so a re-run (React re-runs effects in
+      // development) measures the panel at rest, not halfway through.
+      ;[panel, backdrop, content, ...panel.querySelectorAll<HTMLElement>('[data-detail-morph]')].forEach((element) =>
+        element.getAnimations().forEach((animation) => animation.cancel())
+      )
+      ghostLayer.replaceChildren()
+    }
   }, [origin])
 
   // Closing: shrink back into the row (if it is still on screen), then unmount.
@@ -133,6 +204,7 @@ export function ListItemDetailModal({ item, origin, onClose, description: provid
 
     const reduced = prefersReducedMotion()
     const to = !reduced && origin.isConnected ? transformFromOrigin(origin, panel) : null
+    const pairs = to ? collectMorphPairs(origin, panel) : []
     const options = { duration: reduced ? 150 : CLOSE_MS, easing: EASING, fill: 'forwards' as const }
 
     backdrop.animate([{ opacity: 1 }, { opacity: 0 }], options)
@@ -140,8 +212,10 @@ export function ListItemDetailModal({ item, origin, onClose, description: provid
     if (to) {
       // Cross-fade into a copy of the row at its place: it is fully visible
       // before the panel lands, and the real row takes over when it unmounts.
+      ghostLayer.replaceChildren()
       const ghost = mountRowGhost(origin, ghostLayer)
       ghost.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 100, easing: 'ease-out', fill: 'forwards' })
+      morphTexts(pairs, ghostLayer, 'close', CLOSE_MS)
     }
     const animation = to
       ? panel.animate([{ transform: 'none', opacity: 1 }, { opacity: 1, offset: 0.5 }, { transform: to, opacity: 0 }], options)
@@ -189,7 +263,7 @@ export function ListItemDetailModal({ item, origin, onClose, description: provid
               >
                 {item.checked ? 'En el carrito' : 'Por comprar'}
               </span>
-              <h2 id={titleId} className="text-xl font-bold leading-tight tracking-tight wrap-break-word text-foreground">
+              <h2 id={titleId} data-detail-morph="title" className="text-xl font-bold leading-tight tracking-tight wrap-break-word text-foreground">
                 {title}
               </h2>
             </div>
@@ -217,7 +291,7 @@ export function ListItemDetailModal({ item, origin, onClose, description: provid
             </div>
             <div className="space-y-1 rounded-2xl border border-border bg-foreground/2 p-3">
               <dt className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Total</dt>
-              <dd className="text-sm font-bold text-secondary">
+              <dd data-detail-morph="price" className="text-sm font-bold text-secondary">
                 {unitPrice !== null ? formatPrice(unitPrice * item.quantity) : '-'}
               </dd>
             </div>
