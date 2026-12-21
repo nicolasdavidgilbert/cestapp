@@ -11,6 +11,9 @@ const AUTO_SCROLL_MAX_SPEED = 14
 /** Layout box relative to the offset parent: unaffected by transforms and scroll. */
 type Box = { x: number; y: number; w: number; h: number }
 
+/** Where a drag starts: the pointer that will move the item. */
+export type DragPointer = { pointerId: number; pageX: number; pageY: number; clientY: number }
+
 type DragState = {
   id: string
   pointerId: number
@@ -136,8 +139,10 @@ export function useSortable({ ids, onReorder, disabled = false }: UseSortableOpt
       if (!dx && !dy) return
       element.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: MOVE_MS, easing: EASING })
     })
-    placeDragged()
-  }, [dragOrder, placeDragged])
+    // One move per step: after a fast move the item may need several, so
+    // keep stepping (with the new layout) until it reaches its place.
+    if (dragRef.current) step()
+  }, [dragOrder, step])
 
   const stopAutoScroll = useCallback(() => {
     if (scrollFrameRef.current !== null) cancelAnimationFrame(scrollFrameRef.current)
@@ -182,6 +187,7 @@ export function useSortable({ ids, onReorder, disabled = false }: UseSortableOpt
         element.style.transform = ''
         element.style.zIndex = ''
         element.style.position = ''
+        element.style.scale = ''
         if (transform) element.animate([{ transform }, { transform: 'none' }], { duration: MOVE_MS, easing: EASING })
       }
       const finalOrder = dragOrderRef.current
@@ -224,51 +230,73 @@ export function useSortable({ ids, onReorder, disabled = false }: UseSortableOpt
     return callback
   }, [])
 
+  /**
+   * Starts dragging an item from the given pointer: used by the handle and by
+   * a long press followed by a move. Tracking happens on the window, not with
+   * pointer capture: reordering moves the dragged node in the DOM, and moving
+   * it drops the capture.
+   */
+  const startDrag = useCallback(
+    (id: string, pointer: DragPointer, current?: DragPointer) => {
+      if (disabled || dragRef.current) return false
+      const element = elementsRef.current.get(id)
+      if (!element) return false
+      const currentIds = idsRef.current
+      pointerRef.current = { pageX: pointer.pageX, pageY: pointer.pageY, clientY: pointer.clientY }
+      dragRef.current = {
+        id,
+        pointerId: pointer.pointerId,
+        startPageX: pointer.pageX,
+        startPageY: pointer.pageY,
+        startBox: boxOf(element),
+      }
+      element.style.position = 'relative'
+      element.style.zIndex = '20'
+      element.style.scale = '1.02'
+      dragOrderRef.current = currentIds
+      setDragOrder(currentIds)
+      setDraggingId(id)
+      navigator.vibrate?.(8)
+
+      const onMove = (moveEvent: PointerEvent) => {
+        if (moveEvent.pointerId !== pointer.pointerId) return
+        pointerRef.current = { pageX: moveEvent.pageX, pageY: moveEvent.pageY, clientY: moveEvent.clientY }
+        stepRef.current()
+        startAutoScrollRef.current()
+      }
+      const onEnd = (endEvent: PointerEvent) => {
+        if (endEvent.pointerId === pointer.pointerId) finishRef.current(true)
+      }
+      // A touch drag must not scroll the page under the finger.
+      const preventTouchScroll = (touchEvent: TouchEvent) => touchEvent.preventDefault()
+      window.addEventListener('pointermove', onMove)
+      window.addEventListener('pointerup', onEnd)
+      window.addEventListener('pointercancel', onEnd)
+      document.addEventListener('touchmove', preventTouchScroll, { passive: false })
+      removeWindowListenersRef.current = () => {
+        window.removeEventListener('pointermove', onMove)
+        window.removeEventListener('pointerup', onEnd)
+        window.removeEventListener('pointercancel', onEnd)
+        document.removeEventListener('touchmove', preventTouchScroll)
+      }
+      // Started after the pointer already moved (a long press): catch up.
+      if (current) {
+        pointerRef.current = { pageX: current.pageX, pageY: current.pageY, clientY: current.clientY }
+        stepRef.current()
+      }
+      return true
+    },
+    [disabled]
+  )
+
   const getHandleProps = useCallback(
     (id: string) => ({
       onPointerDown: (event: ReactPointerEvent<HTMLElement>) => {
-        if (disabled || dragRef.current) return
         if (event.pointerType === 'mouse' && event.button !== 0) return
-        const element = elementsRef.current.get(id)
-        if (!element) return
         // Not a click, a long press or a text selection: only a drag.
         event.preventDefault()
         event.stopPropagation()
-        pointerRef.current = { pageX: event.pageX, pageY: event.pageY, clientY: event.clientY }
-        dragRef.current = {
-          id,
-          pointerId: event.pointerId,
-          startPageX: event.pageX,
-          startPageY: event.pageY,
-          startBox: boxOf(element),
-        }
-        element.style.position = 'relative'
-        element.style.zIndex = '20'
-        dragOrderRef.current = ids
-        setDragOrder(ids)
-        setDraggingId(id)
-        navigator.vibrate?.(8)
-
-        // On the window, not with pointer capture: reordering moves the
-        // dragged node in the DOM, and moving it drops the capture.
-        const pointerId = event.pointerId
-        const onMove = (moveEvent: PointerEvent) => {
-          if (moveEvent.pointerId !== pointerId) return
-          pointerRef.current = { pageX: moveEvent.pageX, pageY: moveEvent.pageY, clientY: moveEvent.clientY }
-          stepRef.current()
-          startAutoScrollRef.current()
-        }
-        const onEnd = (endEvent: PointerEvent) => {
-          if (endEvent.pointerId === pointerId) finishRef.current(true)
-        }
-        window.addEventListener('pointermove', onMove)
-        window.addEventListener('pointerup', onEnd)
-        window.addEventListener('pointercancel', onEnd)
-        removeWindowListenersRef.current = () => {
-          window.removeEventListener('pointermove', onMove)
-          window.removeEventListener('pointerup', onEnd)
-          window.removeEventListener('pointercancel', onEnd)
-        }
+        startDrag(id, { pointerId: event.pointerId, pageX: event.pageX, pageY: event.pageY, clientY: event.clientY })
       },
       // The handle may sit inside a link or a pressable row.
       onClick: (event: ReactMouseEvent<HTMLElement>) => {
@@ -288,10 +316,10 @@ export function useSortable({ ids, onReorder, disabled = false }: UseSortableOpt
       onContextMenu: (event: ReactMouseEvent<HTMLElement>) => event.preventDefault(),
       style: { touchAction: 'none' } as const,
     }),
-    [disabled, ids]
+    [disabled, ids, startDrag]
   )
 
-  return { order, draggingId, getItemRef, getHandleProps }
+  return { order, draggingId, getItemRef, getHandleProps, startDrag }
 }
 
 export type SortableHandleProps = ReturnType<ReturnType<typeof useSortable>['getHandleProps']>

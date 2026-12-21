@@ -8,6 +8,7 @@ import { CreateListModal } from '@/src/features/dashboard/components/CreateListM
 import { DashboardListCard } from '@/src/features/dashboard/components/DashboardListCard'
 import { FloatingActionButton } from '@/src/components/atoms/FloatingActionButton'
 import { DragHandle } from '@/src/components/atoms/DragHandle'
+import { LongPressArea } from '@/src/components/atoms/LongPressArea'
 import { EmptyState, InlineAlert, ProtectedPageLoader } from '@/src/components/atoms/AsyncPageState'
 import { CollectionPageHeader } from '@/src/components/organisms/CollectionPageHeader'
 import type { DashboardList, ShoppingList, ShoppingListShare } from '@/src/features/dashboard/types'
@@ -201,7 +202,13 @@ export default function DashboardPage() {
                     const list = listsById.get(id)
                     if (!list) return null
                     return (
-                      <div key={id} ref={sortableLists.getItemRef(id)} className="relative">
+                      // Long press and move drags the card, like its handle.
+                      <LongPressArea
+                        key={id}
+                        ref={sortableLists.getItemRef(id)}
+                        onDragStart={(origin, current) => sortableLists.startDrag(id, origin, current)}
+                        className="relative"
+                      >
                         <DashboardListCard list={list} />
                         {/* Over the card's left padding, outside the link. */}
                         <DragHandle
@@ -210,7 +217,7 @@ export default function DashboardPage() {
                           dragging={sortableLists.draggingId === id}
                           className="absolute top-1/2 left-0 -translate-y-1/2"
                         />
-                      </div>
+                      </LongPressArea>
                     )
                   })}
             </section>

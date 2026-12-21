@@ -1,115 +1,145 @@
 'use client'
 
 import { useCallback, useEffect, useRef } from 'react'
-import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react'
+import type { DragEvent as ReactDragEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react'
+import type { DragPointer } from '@/src/hooks/useSortable'
 
-type LongPressOptions = {
-  /** Milliseconds the pointer must stay down before the press fires. */
+type LongPressOptions<T extends HTMLElement> = {
+  /** Milliseconds the pointer must stay down before the press is armed. */
   delay?: number
-  /** Pixels the pointer may drift (e.g. while starting a scroll) before the press is cancelled. */
+  /** Pixels the pointer may drift before the press is cancelled (a scroll) or, once armed, becomes a drag. */
   moveTolerance?: number
+  /**
+   * Called when an armed press starts moving: hand the pointer to a drag.
+   * `origin` is where the press began, `current` where the pointer is now.
+   */
+  onDragStart?: (element: T, origin: DragPointer, current: DragPointer) => void
 }
 
+type Press<T> = { element: T; pointerId: number; x: number; y: number; pageX: number; pageY: number; armed: boolean }
+
 /**
- * Detects a long press on an element with Pointer Events, so it works with
- * touch, mouse and pen. While a press is armed the click that follows the
- * release is swallowed, so buttons inside the element do not also fire.
+ * Long press with Pointer Events (touch, mouse and pen), in two steps:
+ * holding still arms the press (a short vibration and a slight lift); then
+ * releasing calls `onLongPress`, and moving instead calls `onDragStart`.
+ * Moving before the press is armed cancels it, so scrolling still works.
+ * The click after an armed press is swallowed, and no text is selected.
  */
 export function useLongPress<T extends HTMLElement>(
-  onLongPress: (element: T) => void,
-  { delay = 450, moveTolerance = 10 }: LongPressOptions = {}
+  onLongPress: ((element: T) => void) | undefined,
+  { delay = 450, moveTolerance = 10, onDragStart }: LongPressOptions<T> = {}
 ) {
+  const pressRef = useRef<Press<T> | null>(null)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const startRef = useRef<{ x: number; y: number } | null>(null)
-  const firedRef = useRef(false)
-  const callbackRef = useRef(onLongPress)
-  const releaseSelectionBlockRef = useRef<(() => void) | null>(null)
+  const swallowClickRef = useRef(false)
+  const removeListenersRef = useRef<(() => void) | null>(null)
+  const callbacksRef = useRef({ onLongPress, onDragStart })
 
   useEffect(() => {
-    callbackRef.current = onLongPress
-  }, [onLongPress])
+    callbacksRef.current = { onLongPress, onDragStart }
+  }, [onDragStart, onLongPress])
 
-  const clear = useCallback(() => {
+  /** Ends the press: stops the timer, drops the lift and the listeners. */
+  const end = useCallback(() => {
     if (timerRef.current) clearTimeout(timerRef.current)
     timerRef.current = null
-    startRef.current = null
+    const press = pressRef.current
+    if (press) press.element.style.scale = ''
+    pressRef.current = null
+    removeListenersRef.current?.()
+    removeListenersRef.current = null
   }, [])
 
-  // From press to release no text may be selected anywhere: the modal opens
-  // under the finger or cursor, and a held press would start selecting it.
-  // Listened on the document, because the release often lands on the modal.
-  const blockSelectionUntilRelease = useCallback(() => {
-    releaseSelectionBlockRef.current?.()
-    const preventSelection = (event: Event) => event.preventDefault()
-    const release = () => {
-      document.removeEventListener('selectstart', preventSelection, true)
-      document.removeEventListener('pointerup', release, true)
-      document.removeEventListener('pointercancel', release, true)
-      releaseSelectionBlockRef.current = null
-    }
-    document.addEventListener('selectstart', preventSelection, true)
-    document.addEventListener('pointerup', release, true)
-    document.addEventListener('pointercancel', release, true)
-    releaseSelectionBlockRef.current = release
-  }, [])
-
-  useEffect(
-    () => () => {
-      clear()
-      releaseSelectionBlockRef.current?.()
-    },
-    [clear]
-  )
+  useEffect(() => end, [end])
 
   const onPointerDown = useCallback(
     (event: ReactPointerEvent<T>) => {
       if (event.pointerType === 'mouse' && event.button !== 0) return
-      firedRef.current = false
-      startRef.current = { x: event.clientX, y: event.clientY }
-      blockSelectionUntilRelease()
-      const element = event.currentTarget
-      if (timerRef.current) clearTimeout(timerRef.current)
+      end()
+      swallowClickRef.current = false
+      const press: Press<T> = {
+        element: event.currentTarget,
+        pointerId: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        pageX: event.pageX,
+        pageY: event.pageY,
+        armed: false,
+      }
+      pressRef.current = press
+
       timerRef.current = setTimeout(() => {
         timerRef.current = null
-        startRef.current = null
-        firedRef.current = true
+        press.armed = true
+        swallowClickRef.current = true
         window.getSelection()?.removeAllRanges()
+        press.element.style.scale = '1.02'
         navigator.vibrate?.(12)
-        callbackRef.current(element)
       }, delay)
-    },
-    [blockSelectionUntilRelease, delay]
-  )
 
-  const onPointerMove = useCallback(
-    (event: ReactPointerEvent<T>) => {
-      const start = startRef.current
-      if (!start) return
-      if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > moveTolerance) clear()
+      // On the window and the document: the release may land elsewhere (on
+      // the modal), and the element may move in the DOM once a drag starts.
+      const onMove = (moveEvent: PointerEvent) => {
+        if (moveEvent.pointerId !== press.pointerId) return
+        if (Math.hypot(moveEvent.clientX - press.x, moveEvent.clientY - press.y) <= moveTolerance) return
+        if (!press.armed) {
+          end()
+          return
+        }
+        const startDrag = callbacksRef.current.onDragStart
+        end()
+        startDrag?.(
+          press.element,
+          { pointerId: press.pointerId, pageX: press.pageX, pageY: press.pageY, clientY: press.y },
+          { pointerId: press.pointerId, pageX: moveEvent.pageX, pageY: moveEvent.pageY, clientY: moveEvent.clientY }
+        )
+      }
+      const onUp = (upEvent: PointerEvent) => {
+        if (upEvent.pointerId !== press.pointerId) return
+        const armed = press.armed
+        end()
+        if (armed) callbacksRef.current.onLongPress?.(press.element)
+      }
+      const onCancel = (cancelEvent: PointerEvent) => {
+        if (cancelEvent.pointerId === press.pointerId) end()
+      }
+      // While pressing nothing gets selected, and an armed press does not
+      // scroll the page when the finger starts to move.
+      const preventSelection = (selectEvent: Event) => selectEvent.preventDefault()
+      const preventArmedScroll = (touchEvent: TouchEvent) => {
+        if (press.armed) touchEvent.preventDefault()
+      }
+      window.addEventListener('pointermove', onMove)
+      window.addEventListener('pointerup', onUp)
+      window.addEventListener('pointercancel', onCancel)
+      document.addEventListener('selectstart', preventSelection, true)
+      document.addEventListener('touchmove', preventArmedScroll, { passive: false })
+      removeListenersRef.current = () => {
+        window.removeEventListener('pointermove', onMove)
+        window.removeEventListener('pointerup', onUp)
+        window.removeEventListener('pointercancel', onCancel)
+        document.removeEventListener('selectstart', preventSelection, true)
+        document.removeEventListener('touchmove', preventArmedScroll)
+      }
     },
-    [clear, moveTolerance]
+    [delay, end, moveTolerance]
   )
 
   const onClickCapture = useCallback((event: ReactMouseEvent<T>) => {
-    if (!firedRef.current) return
-    firedRef.current = false
+    if (!swallowClickRef.current) return
+    swallowClickRef.current = false
     event.preventDefault()
     event.stopPropagation()
   }, [])
 
   const onContextMenu = useCallback((event: ReactMouseEvent<T>) => {
     // Touch browsers open a context menu on long press; the press replaces it.
-    // A plain right click with no press armed keeps the native menu.
-    if (startRef.current || firedRef.current) event.preventDefault()
+    // A plain right click with no press in progress keeps the native menu.
+    if (pressRef.current || swallowClickRef.current) event.preventDefault()
   }, [])
 
-  return {
-    onPointerDown,
-    onPointerMove,
-    onPointerUp: clear,
-    onPointerLeave: clear,
-    onPointerCancel: clear,
-    onClickCapture,
-    onContextMenu,
-  }
+  // Links and images would otherwise start the browser's own drag.
+  const onDragStartNative = useCallback((event: ReactDragEvent<T>) => event.preventDefault(), [])
+
+  return { onPointerDown, onClickCapture, onContextMenu, onDragStart: onDragStartNative }
 }

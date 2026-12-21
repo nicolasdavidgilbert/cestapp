@@ -1,6 +1,7 @@
 import type { Dispatch, FormEvent, ReactNode, SetStateAction } from 'react'
 import type { NewProductDraft, ProductSummary } from '@/src/types/product'
 import type { RealtimePayload } from '@/src/types/realtime'
+import type { DragPointer } from '@/src/hooks/useSortable'
 
 export type { NewProductDraft, ProductSummary } from '@/src/types/product'
 export type { RealtimePayload } from '@/src/types/realtime'
@@ -128,6 +129,8 @@ export type ListItemRowProps = {
   onUpdateQuantity: (item: ListItem, delta: number) => void
   onRemove: (itemId: string) => void
   onLongPress?: (item: ListItem, element: HTMLElement) => void
+  /** A long press that starts moving: drag the item to a new place. */
+  onLongPressDrag?: (item: ListItem, origin: DragPointer, current: DragPointer) => void
   dragHandle?: ReactNode
 }
 
@@ -136,6 +139,8 @@ export type CheckedListItemRowProps = {
   updating: boolean
   onToggleChecked: (item: ListItem) => void
   onLongPress?: (item: ListItem, element: HTMLElement) => void
+  /** A long press that starts moving: drag the item to a new place. */
+  onLongPressDrag?: (item: ListItem, origin: DragPointer, current: DragPointer) => void
   dragHandle?: ReactNode
 }
 

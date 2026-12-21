@@ -724,6 +724,7 @@ export default function ListDetailPage() {
                           onUpdateQuantity={(nextItem, delta) => void updateQuantity(nextItem, delta)}
                           onRemove={(itemId) => void removeItem(itemId)}
                           onLongPress={openItemDetail}
+                          onLongPressDrag={(_item, origin, current) => pendingSortable.startDrag(id, origin, current)}
                           dragHandle={
                             <DragHandle
                               handleProps={pendingSortable.getHandleProps(id)}
@@ -766,6 +767,7 @@ export default function ListDetailPage() {
                           updating={updatingItems.has(item.id)}
                           onToggleChecked={(nextItem) => void toggleChecked(nextItem)}
                           onLongPress={openItemDetail}
+                          onLongPressDrag={(_item, origin, current) => checkedSortable.startDrag(id, origin, current)}
                           dragHandle={
                             <DragHandle
                               handleProps={checkedSortable.getHandleProps(id)}

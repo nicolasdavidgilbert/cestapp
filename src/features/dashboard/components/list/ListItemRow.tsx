@@ -1,15 +1,23 @@
 'use client'
 
 import { useLongPress } from '@/src/hooks/useLongPress'
+import type { DragPointer } from '@/src/hooks/useSortable'
 import type { CheckedListItemRowProps, ListItem, ListItemRowProps } from '@/src/features/dashboard/types'
 
-function useItemLongPress(item: ListItem, onLongPress?: (item: ListItem, element: HTMLElement) => void) {
-  const handlers = useLongPress<HTMLDivElement>((element) => onLongPress?.(item, element))
-  return onLongPress ? handlers : undefined
+/** Long press alone opens the detail; long press and move drags the item. */
+function useItemLongPress(
+  item: ListItem,
+  onLongPress?: (item: ListItem, element: HTMLElement) => void,
+  onLongPressDrag?: (item: ListItem, origin: DragPointer, current: DragPointer) => void
+) {
+  const handlers = useLongPress<HTMLDivElement>(onLongPress && ((element) => onLongPress(item, element)), {
+    onDragStart: onLongPressDrag && ((_element, origin, current) => onLongPressDrag(item, origin, current)),
+  })
+  return onLongPress || onLongPressDrag ? handlers : undefined
 }
 
-export function PendingListItemRow({ item, updating, onToggleChecked, onUpdateQuantity, onRemove, onLongPress, dragHandle }: ListItemRowProps) {
-  const longPress = useItemLongPress(item, onLongPress)
+export function PendingListItemRow({ item, updating, onToggleChecked, onUpdateQuantity, onRemove, onLongPress, onLongPressDrag, dragHandle }: ListItemRowProps) {
+  const longPress = useItemLongPress(item, onLongPress, onLongPressDrag)
   return (
     <div
       {...longPress}
@@ -74,8 +82,8 @@ export function PendingListItemRow({ item, updating, onToggleChecked, onUpdateQu
   )
 }
 
-export function CheckedListItemRow({ item, updating, onToggleChecked, onLongPress, dragHandle }: CheckedListItemRowProps) {
-  const longPress = useItemLongPress(item, onLongPress)
+export function CheckedListItemRow({ item, updating, onToggleChecked, onLongPress, onLongPressDrag, dragHandle }: CheckedListItemRowProps) {
+  const longPress = useItemLongPress(item, onLongPress, onLongPressDrag)
   return (
     <div
       {...longPress}
