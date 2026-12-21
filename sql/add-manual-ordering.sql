@@ -98,7 +98,9 @@ CREATE INDEX IF NOT EXISTS user_list_positions_list_id_idx
 
 ALTER TABLE public.user_list_positions ENABLE ROW LEVEL SECURITY;
 
-REVOKE ALL ON public.user_list_positions FROM PUBLIC, anon;
+-- Supabase da todos los privilegios a los roles de la API por defecto: se
+-- quitan todos (TRUNCATE se saltaría RLS) y solo se devuelve el DML.
+REVOKE ALL ON public.user_list_positions FROM PUBLIC, anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.user_list_positions TO authenticated;
 
 DROP POLICY IF EXISTS user_list_positions_select ON public.user_list_positions;
