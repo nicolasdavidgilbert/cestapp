@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useId, useRef, useState } from 'react'
-import type { FormEvent, ReactNode } from 'react'
+import type { FormEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import type { DashboardList } from '@/src/features/dashboard/types'
 
 type ListQuickActionsSheetProps = {
@@ -48,6 +48,11 @@ function ActionButton({
 
 const iconClass = 'h-4.5 w-4.5'
 
+/** Pulled this far down (or flicked), the sheet closes on release. */
+const DISMISS_PX = 96
+const FLICK_PX_PER_MS = 0.6
+const SETTLE_MS = 220
+
 /**
  * Quick actions for a list on the dashboard, opened with a long press on its
  * card. A sheet at the bottom on phones, a centred panel on wider screens.
@@ -58,6 +63,84 @@ export function ListQuickActionsSheet({ list, busy, onClose, onOpen, onShare, on
   const [name, setName] = useState(list.name)
   const inputRef = useRef<HTMLInputElement>(null)
   const isOwner = list.access === 'owner'
+  const [dragY, setDragY] = useState(0)
+  const [phase, setPhase] = useState<'idle' | 'dragging' | 'settling' | 'closing'>('idle')
+  const dragRef = useRef<{ pointerId: number; startY: number; lastY: number; lastT: number; velocity: number; active: boolean } | null>(null)
+  const swallowClickRef = useRef(false)
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(
+    () => () => {
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current)
+    },
+    []
+  )
+
+  // Swipe down to close: the sheet follows the finger and the backdrop fades.
+  const onPanelPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (phase === 'closing' || (event.pointerType === 'mouse' && event.button !== 0)) return
+    swallowClickRef.current = false
+    dragRef.current = { pointerId: event.pointerId, startY: event.clientY, lastY: event.clientY, lastT: event.timeStamp, velocity: 0, active: false }
+  }
+  const onPanelPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current
+    if (!drag || drag.pointerId !== event.pointerId) return
+    const dy = event.clientY - drag.startY
+    if (!drag.active) {
+      if (dy < 8) {
+        if (dy < -8) dragRef.current = null
+        return
+      }
+      drag.active = true
+      swallowClickRef.current = true
+      setPhase('dragging')
+      try {
+        event.currentTarget.setPointerCapture(event.pointerId)
+      } catch {
+        // Without capture the sheet still follows while the pointer is over it.
+      }
+    }
+    const elapsed = event.timeStamp - drag.lastT
+    if (elapsed > 0) drag.velocity = (event.clientY - drag.lastY) / elapsed
+    drag.lastY = event.clientY
+    drag.lastT = event.timeStamp
+    // Upwards it only gives a little.
+    setDragY(dy > 0 ? dy : dy * 0.2)
+  }
+  const onPanelPointerEnd = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current
+    if (!drag || drag.pointerId !== event.pointerId) return
+    dragRef.current = null
+    if (!drag.active) return
+    const dy = event.clientY - drag.startY
+    if (event.type !== 'pointercancel' && (dy >= DISMISS_PX || drag.velocity >= FLICK_PX_PER_MS)) {
+      setPhase('closing')
+      setDragY(window.innerHeight)
+      closeTimerRef.current = setTimeout(onClose, SETTLE_MS)
+    } else {
+      setPhase('settling')
+      setDragY(0)
+      closeTimerRef.current = setTimeout(() => setPhase('idle'), SETTLE_MS)
+    }
+  }
+  // The release after a swipe is not a tap on a button.
+  const onPanelClickCapture = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if (!swallowClickRef.current) return
+    swallowClickRef.current = false
+    event.preventDefault()
+    event.stopPropagation()
+  }
+
+  const moving = phase !== 'idle'
+  const panelStyle = moving
+    ? { translate: `0 ${dragY}px`, transition: phase === 'dragging' ? 'none' : `translate ${SETTLE_MS}ms ease-out` }
+    : undefined
+  const backdropStyle = moving
+    ? {
+        opacity: phase === 'closing' ? 0 : Math.max(0, 1 - Math.max(0, dragY) / 320),
+        transition: phase === 'dragging' ? 'none' : `opacity ${SETTLE_MS}ms ease-out`,
+      }
+    : undefined
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -88,12 +171,18 @@ export function ListQuickActionsSheet({ list, busy, onClose, onOpen, onShare, on
 
   return (
     <div className="fixed inset-0 z-60 flex items-end justify-center sm:items-center sm:p-6">
-      <div className="absolute inset-0 bg-background/70 backdrop-blur-md" onClick={onClose} aria-hidden="true" />
+      <div className="absolute inset-0 bg-background/70 backdrop-blur-md" style={backdropStyle} onClick={onClose} aria-hidden="true" />
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="relative w-full max-w-sm animate-list-item-in rounded-t-4xl border border-border bg-muted p-3 pb-8 shadow-2xl sm:rounded-4xl sm:pb-3"
+        style={panelStyle}
+        onPointerDown={onPanelPointerDown}
+        onPointerMove={onPanelPointerMove}
+        onPointerUp={onPanelPointerEnd}
+        onPointerCancel={onPanelPointerEnd}
+        onClickCapture={onPanelClickCapture}
+        className="relative w-full max-w-sm animate-list-item-in touch-none rounded-t-4xl border border-border bg-muted p-3 pb-8 shadow-2xl select-none sm:rounded-4xl sm:pb-3"
       >
         <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-foreground/15 sm:hidden" aria-hidden="true" />
         <div className="px-4 pt-2 pb-3">
