@@ -143,6 +143,14 @@ export function fetchListProductSummary(productId: string) {
   return getSupabaseClient().from('products').select('id, title, current_price').eq('id', productId).single()
 }
 
+/**
+ * Reads a product's description. Products RLS only lets the creator read the
+ * row, so for a product another list member created this resolves to no row.
+ */
+export function fetchProductDescription(productId: string) {
+  return getSupabaseClient().from('products').select('description').eq('id', productId).maybeSingle()
+}
+
 export function fetchListItemByProduct(listId: string, productId: string) {
   return getSupabaseClient()
     .from('shopping_list_items')

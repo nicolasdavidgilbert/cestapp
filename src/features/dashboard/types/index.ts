@@ -122,12 +122,21 @@ export type ListItemRowProps = {
   onToggleChecked: (item: ListItem) => void
   onUpdateQuantity: (item: ListItem, delta: number) => void
   onRemove: (itemId: string) => void
+  onLongPress?: (item: ListItem, element: HTMLElement) => void
 }
 
 export type CheckedListItemRowProps = {
   item: ListItem
   updating: boolean
   onToggleChecked: (item: ListItem) => void
+  onLongPress?: (item: ListItem, element: HTMLElement) => void
+}
+
+export type ListItemDetailModalProps = {
+  item: ListItem
+  /** The row the modal grows out of and shrinks back into. */
+  origin: HTMLElement
+  onClose: () => void
 }
 
 export type ListRealtimeProps = {

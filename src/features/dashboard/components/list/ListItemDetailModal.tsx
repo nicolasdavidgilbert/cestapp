@@ -1,0 +1,202 @@
+'use client'
+
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { fetchProductDescription } from '@/src/features/dashboard/services/listDetailService'
+import type { ListItemDetailModalProps } from '@/src/features/dashboard/types'
+
+const OPEN_MS = 420
+const CLOSE_MS = 300
+const EASING = 'cubic-bezier(0.22, 1, 0.36, 1)'
+
+type DescriptionState = { productId: string; description: string | null }
+
+function formatPrice(value: number) {
+  return `${value.toFixed(2)} EUR`
+}
+
+function prefersReducedMotion() {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
+/** Transform that makes the panel cover the origin element's box. */
+function transformFromOrigin(origin: HTMLElement, panel: HTMLElement) {
+  const from = origin.getBoundingClientRect()
+  const to = panel.getBoundingClientRect()
+  if (!from.width || !from.height || !to.width || !to.height) return null
+  const dx = from.left - to.left
+  const dy = from.top - to.top
+  return `translate(${dx}px, ${dy}px) scale(${from.width / to.width}, ${from.height / to.height})`
+}
+
+/**
+ * Detail view for a list item. It grows out of the row that was long-pressed
+ * and shrinks back into it on close, over a blurred backdrop.
+ */
+export function ListItemDetailModal({ item, origin, onClose }: ListItemDetailModalProps) {
+  const titleId = useId()
+  const backdropRef = useRef<HTMLDivElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
+  const contentRef = useRef<HTMLDivElement>(null)
+  const closeButtonRef = useRef<HTMLButtonElement>(null)
+  const closingRef = useRef(false)
+  const [descriptionState, setDescriptionState] = useState<DescriptionState | null>(null)
+
+  const productId = item.product_id
+  const descriptionLoading = descriptionState?.productId !== productId
+  const description = descriptionLoading ? null : descriptionState.description
+
+  useEffect(() => {
+    let cancelled = false
+    fetchProductDescription(productId).then(({ data }) => {
+      if (cancelled) return
+      const text = typeof data?.description === 'string' ? data.description.trim() : ''
+      setDescriptionState({ productId, description: text || null })
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [productId])
+
+  // Opening: the panel starts on top of the row and grows to its place.
+  useLayoutEffect(() => {
+    const panel = panelRef.current
+    const backdrop = backdropRef.current
+    const content = contentRef.current
+    if (!panel || !backdrop || !content) return
+
+    // Hide the row while the panel stands in for it (an animation, so the
+    // row's own styles are left untouched and come back on cancel).
+    const hideOrigin = origin.animate([{ opacity: 0 }, { opacity: 0 }], { duration: 1, fill: 'forwards' })
+    const reduced = prefersReducedMotion()
+    const from = reduced ? null : transformFromOrigin(origin, panel)
+
+    backdrop.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reduced ? 150 : 300, easing: 'ease-out' })
+    if (from) {
+      panel.animate([{ transform: from }, { transform: 'none' }], { duration: OPEN_MS, easing: EASING })
+      content.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, delay: 140, easing: 'ease-out', fill: 'backwards' })
+    } else {
+      panel.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'ease-out' })
+    }
+    closeButtonRef.current?.focus({ preventScroll: true })
+
+    return () => hideOrigin.cancel()
+  }, [origin])
+
+  // Closing: shrink back into the row (if it is still on screen), then unmount.
+  const requestClose = useCallback(() => {
+    const panel = panelRef.current
+    const backdrop = backdropRef.current
+    const content = contentRef.current
+    if (closingRef.current) return
+    if (!panel || !backdrop || !content) {
+      onClose()
+      return
+    }
+    closingRef.current = true
+
+    const reduced = prefersReducedMotion()
+    const to = !reduced && origin.isConnected ? transformFromOrigin(origin, panel) : null
+    const options = { duration: reduced ? 150 : CLOSE_MS, easing: EASING, fill: 'forwards' as const }
+
+    backdrop.animate([{ opacity: 1 }, { opacity: 0 }], options)
+    content.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, fill: 'forwards' })
+    const animation = to
+      ? panel.animate([{ transform: 'none' }, { transform: to }], options)
+      : panel.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.96)' }], options)
+    animation.onfinish = () => onClose()
+    animation.oncancel = () => onClose()
+  }, [onClose, origin])
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') requestClose()
+    }
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.body.style.overflow = previousOverflow
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [requestClose])
+
+  const title = item.product?.title || 'Producto desconocido'
+  const unitPrice = item.product?.current_price ?? null
+
+  return createPortal(
+    <div className="fixed inset-0 z-60 flex items-center justify-center p-4">
+      <div
+        ref={backdropRef}
+        className="absolute inset-0 bg-background/60 backdrop-blur-md"
+        onClick={requestClose}
+        aria-hidden="true"
+      />
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className="relative w-full max-w-md origin-top-left overflow-hidden rounded-3xl border border-border bg-muted shadow-2xl will-change-transform"
+      >
+        <div ref={contentRef} className="max-h-[80vh] space-y-6 overflow-y-auto p-6 sm:p-8">
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0 space-y-2">
+              <span
+                className={`text-[10px] font-bold uppercase tracking-[0.3em] ${item.checked ? 'text-primary/70' : 'text-secondary'}`}
+              >
+                {item.checked ? 'En el carrito' : 'Por comprar'}
+              </span>
+              <h2 id={titleId} className="text-xl font-bold leading-tight tracking-tight wrap-break-word text-foreground">
+                {title}
+              </h2>
+            </div>
+            <button
+              ref={closeButtonRef}
+              type="button"
+              onClick={requestClose}
+              aria-label="Cerrar"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-muted/40 text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="h-5 w-5">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+
+          <dl className="grid grid-cols-3 gap-3">
+            <div className="space-y-1 rounded-2xl border border-border bg-foreground/2 p-3">
+              <dt className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Precio</dt>
+              <dd className="text-sm font-bold text-foreground">{unitPrice !== null ? formatPrice(unitPrice) : 'Sin precio'}</dd>
+            </div>
+            <div className="space-y-1 rounded-2xl border border-border bg-foreground/2 p-3">
+              <dt className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Cantidad</dt>
+              <dd className="text-sm font-bold text-foreground">{item.quantity} ud.</dd>
+            </div>
+            <div className="space-y-1 rounded-2xl border border-border bg-foreground/2 p-3">
+              <dt className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Total</dt>
+              <dd className="text-sm font-bold text-secondary">
+                {unitPrice !== null ? formatPrice(unitPrice * item.quantity) : '-'}
+              </dd>
+            </div>
+          </dl>
+
+          <div className="space-y-2">
+            <span className="text-[10px] font-bold uppercase tracking-[0.3em] text-muted-foreground">Descripción</span>
+            {descriptionLoading ? (
+              <div className="space-y-2" aria-label="Cargando descripción">
+                <div className="h-3 w-full animate-pulse rounded-full bg-foreground/10" />
+                <div className="h-3 w-2/3 animate-pulse rounded-full bg-foreground/10" />
+              </div>
+            ) : description ? (
+              <p className="text-sm leading-relaxed whitespace-pre-line wrap-break-word text-foreground/85">{description}</p>
+            ) : (
+              <p className="text-sm italic text-muted-foreground">Sin descripción</p>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>,
+    document.body
+  )
+}

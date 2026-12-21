@@ -11,6 +11,7 @@ import { UserAvatar } from '@/src/components/atoms/UserAvatar'
 import { AddProductModal } from '@/src/features/dashboard/components/list/AddProductModal'
 import { FloatingActionButton } from '@/src/components/atoms/FloatingActionButton'
 import { CheckedListItemRow, PendingListItemRow } from '@/src/features/dashboard/components/list/ListItemRow'
+import { ListItemDetailModal } from '@/src/features/dashboard/components/list/ListItemDetailModal'
 import { Toast } from '@/src/components/atoms/Toast'
 import { ProtectedPageLoader } from '@/src/components/atoms/AsyncPageState'
 import { useProtectedUser } from '@/src/hooks/useProtectedUser'
@@ -49,6 +50,9 @@ export default function ListDetailPage() {
     setProducts,
   } = useListResources({ listId, userId: user?.id })
   const [showAddProduct, setShowAddProduct] = useState(false)
+  const [itemDetail, setItemDetail] = useState<{ itemId: string; origin: HTMLElement } | null>(null)
+  const openItemDetail = useCallback((item: ListItem, origin: HTMLElement) => setItemDetail({ itemId: item.id, origin }), [])
+  const closeItemDetail = useCallback(() => setItemDetail(null), [])
   const [newProduct, setNewProduct] = useState({ title: '', description: '', price: '' })
   const [creatingProduct, setCreatingProduct] = useState(false)
   const [activeTab, setActiveTab] = useState<DashboardTab>('products')
@@ -496,6 +500,9 @@ export default function ListDetailPage() {
     filteredProducts,
     suggestedProducts,
   } = useListDerivedState({ items, products, productSearch })
+  // Look the item up live so realtime changes show in the open modal; if it is
+  // removed meanwhile, the modal closes with it.
+  const detailItem = itemDetail ? items.find((item) => item.id === itemDetail.itemId) ?? null : null
 
   useListRealtime({
     canManageMembers,
@@ -665,6 +672,7 @@ export default function ListDetailPage() {
                           onToggleChecked={(nextItem) => void toggleChecked(nextItem)}
                           onUpdateQuantity={(nextItem, delta) => void updateQuantity(nextItem, delta)}
                           onRemove={(itemId) => void removeItem(itemId)}
+                          onLongPress={openItemDetail}
                         />
                       ))}
                     </div>
@@ -694,6 +702,7 @@ export default function ListDetailPage() {
                           item={item}
                           updating={updatingItems.has(item.id)}
                           onToggleChecked={(nextItem) => void toggleChecked(nextItem)}
+                          onLongPress={openItemDetail}
                         />
                       ))}
                     </div>
@@ -915,6 +924,10 @@ export default function ListDetailPage() {
         onCreateMissingProduct={createMissingProduct}
         onCreateAndAddProduct={createAndAddProduct}
       />
+
+      {detailItem && itemDetail && (
+        <ListItemDetailModal key={detailItem.id} item={detailItem} origin={itemDetail.origin} onClose={closeItemDetail} />
+      )}
     </main>
   )
 }

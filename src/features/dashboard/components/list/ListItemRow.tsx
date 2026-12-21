@@ -1,8 +1,20 @@
-import type { CheckedListItemRowProps, ListItemRowProps } from '@/src/features/dashboard/types'
+'use client'
 
-export function PendingListItemRow({ item, updating, onToggleChecked, onUpdateQuantity, onRemove }: ListItemRowProps) {
+import { useLongPress } from '@/src/hooks/useLongPress'
+import type { CheckedListItemRowProps, ListItem, ListItemRowProps } from '@/src/features/dashboard/types'
+
+function useItemLongPress(item: ListItem, onLongPress?: (item: ListItem, element: HTMLElement) => void) {
+  const handlers = useLongPress<HTMLDivElement>((element) => onLongPress?.(item, element))
+  return onLongPress ? handlers : undefined
+}
+
+export function PendingListItemRow({ item, updating, onToggleChecked, onUpdateQuantity, onRemove, onLongPress }: ListItemRowProps) {
+  const longPress = useItemLongPress(item, onLongPress)
   return (
-    <div className="group relative flex min-h-20 items-center justify-between gap-3 rounded-2xl border border-border bg-muted/20 p-3 backdrop-blur-sm transition-all hover:bg-muted/40 sm:p-4">
+    <div
+      {...longPress}
+      className="group relative flex min-h-20 items-center justify-between gap-3 rounded-2xl border border-border bg-muted/20 p-3 backdrop-blur-sm transition-all select-none [-webkit-touch-callout:none] hover:bg-muted/40 active:scale-[0.99] sm:p-4"
+    >
       <div className="flex min-w-0 flex-1 items-center gap-3 sm:gap-4">
         <button
           type="button"
@@ -61,9 +73,13 @@ export function PendingListItemRow({ item, updating, onToggleChecked, onUpdateQu
   )
 }
 
-export function CheckedListItemRow({ item, updating, onToggleChecked }: CheckedListItemRowProps) {
+export function CheckedListItemRow({ item, updating, onToggleChecked, onLongPress }: CheckedListItemRowProps) {
+  const longPress = useItemLongPress(item, onLongPress)
   return (
-    <div className="group relative flex items-center justify-between rounded-2xl border border-border bg-muted/30 p-4 transition-all hover:bg-muted/50">
+    <div
+      {...longPress}
+      className="group relative flex items-center justify-between rounded-2xl border border-border bg-muted/30 p-4 transition-all select-none [-webkit-touch-callout:none] hover:bg-muted/50 active:scale-[0.99]"
+    >
       <div className="flex items-center gap-4 flex-1">
         <button
           type="button"
