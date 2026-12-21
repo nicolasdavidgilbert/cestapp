@@ -30,23 +30,52 @@ function transformFromOrigin(origin: HTMLElement, panel: HTMLElement) {
 }
 
 /**
+ * Puts a copy of the row exactly where the row is, above the backdrop and the
+ * panel, so its name and price stay readable while the panel morphs.
+ */
+function mountRowGhost(origin: HTMLElement, container: HTMLElement) {
+  const rect = origin.getBoundingClientRect()
+  const ghost = origin.cloneNode(true) as HTMLElement
+  ghost.setAttribute('aria-hidden', 'true')
+  ghost.inert = true
+  Object.assign(ghost.style, {
+    position: 'fixed',
+    left: `${rect.left}px`,
+    top: `${rect.top}px`,
+    width: `${rect.width}px`,
+    height: `${rect.height}px`,
+    margin: '0',
+    transform: 'none',
+    pointerEvents: 'none',
+  })
+  container.replaceChildren(ghost)
+  return ghost
+}
+
+/**
  * Detail view for a list item. It grows out of the row that was long-pressed
  * and shrinks back into it on close, over a blurred backdrop.
  */
-export function ListItemDetailModal({ item, origin, onClose }: ListItemDetailModalProps) {
+export function ListItemDetailModal({ item, origin, onClose, description: providedDescription }: ListItemDetailModalProps) {
   const titleId = useId()
   const backdropRef = useRef<HTMLDivElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const closeButtonRef = useRef<HTMLButtonElement>(null)
+  const ghostLayerRef = useRef<HTMLDivElement>(null)
   const closingRef = useRef(false)
   const [descriptionState, setDescriptionState] = useState<DescriptionState | null>(null)
 
   const productId = item.product_id
-  const descriptionLoading = descriptionState?.productId !== productId
-  const description = descriptionLoading ? null : descriptionState.description
+  // A description passed in (the landing demos) is shown as is; otherwise it is read from the backend.
+  const fetchDescription = providedDescription === undefined
+  const descriptionLoading = fetchDescription && descriptionState?.productId !== productId
+  const description = fetchDescription
+    ? descriptionLoading ? null : (descriptionState?.description ?? null)
+    : providedDescription?.trim() || null
 
   useEffect(() => {
+    if (!fetchDescription) return
     let cancelled = false
     fetchProductDescription(productId).then(({ data }) => {
       if (cancelled) return
@@ -56,14 +85,15 @@ export function ListItemDetailModal({ item, origin, onClose }: ListItemDetailMod
     return () => {
       cancelled = true
     }
-  }, [productId])
+  }, [productId, fetchDescription])
 
   // Opening: the panel starts on top of the row and grows to its place.
   useLayoutEffect(() => {
     const panel = panelRef.current
     const backdrop = backdropRef.current
     const content = contentRef.current
-    if (!panel || !backdrop || !content) return
+    const ghostLayer = ghostLayerRef.current
+    if (!panel || !backdrop || !content || !ghostLayer) return
 
     // Hide the row while the panel stands in for it (an animation, so the
     // row's own styles are left untouched and come back on cancel).
@@ -73,8 +103,13 @@ export function ListItemDetailModal({ item, origin, onClose }: ListItemDetailMod
 
     backdrop.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reduced ? 150 : 300, easing: 'ease-out' })
     if (from) {
+      // The row copy fades out while the panel grows from under it and the
+      // details fade in, so the row's data never leaves the screen.
+      const ghost = mountRowGhost(origin, ghostLayer)
+      ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, delay: 170, easing: 'ease-in', fill: 'forwards' })
+        .onfinish = () => ghost.remove()
       panel.animate([{ transform: from }, { transform: 'none' }], { duration: OPEN_MS, easing: EASING })
-      content.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, delay: 140, easing: 'ease-out', fill: 'backwards' })
+      content.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, delay: 160, easing: 'ease-out', fill: 'backwards' })
     } else {
       panel.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'ease-out' })
     }
@@ -88,8 +123,9 @@ export function ListItemDetailModal({ item, origin, onClose }: ListItemDetailMod
     const panel = panelRef.current
     const backdrop = backdropRef.current
     const content = contentRef.current
+    const ghostLayer = ghostLayerRef.current
     if (closingRef.current) return
-    if (!panel || !backdrop || !content) {
+    if (!panel || !backdrop || !content || !ghostLayer) {
       onClose()
       return
     }
@@ -100,9 +136,15 @@ export function ListItemDetailModal({ item, origin, onClose }: ListItemDetailMod
     const options = { duration: reduced ? 150 : CLOSE_MS, easing: EASING, fill: 'forwards' as const }
 
     backdrop.animate([{ opacity: 1 }, { opacity: 0 }], options)
-    content.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, fill: 'forwards' })
+    content.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 140, fill: 'forwards' })
+    if (to) {
+      // Cross-fade into a copy of the row at its place: it is fully visible
+      // before the panel lands, and the real row takes over when it unmounts.
+      const ghost = mountRowGhost(origin, ghostLayer)
+      ghost.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 100, easing: 'ease-out', fill: 'forwards' })
+    }
     const animation = to
-      ? panel.animate([{ transform: 'none' }, { transform: to }], options)
+      ? panel.animate([{ transform: 'none', opacity: 1 }, { opacity: 1, offset: 0.5 }, { transform: to, opacity: 0 }], options)
       : panel.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.96)' }], options)
     animation.onfinish = () => onClose()
     animation.oncancel = () => onClose()
@@ -196,6 +238,7 @@ export function ListItemDetailModal({ item, origin, onClose }: ListItemDetailMod
           </div>
         </div>
       </div>
+      <div ref={ghostLayerRef} className="pointer-events-none absolute inset-0" aria-hidden="true" />
     </div>,
     document.body
   )

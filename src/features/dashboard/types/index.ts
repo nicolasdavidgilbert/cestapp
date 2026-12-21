@@ -137,6 +137,8 @@ export type ListItemDetailModalProps = {
   /** The row the modal grows out of and shrinks back into. */
   origin: HTMLElement
   onClose: () => void
+  /** Shown instead of reading the product's description from the backend. */
+  description?: string | null
 }
 
 export type ListRealtimeProps = {

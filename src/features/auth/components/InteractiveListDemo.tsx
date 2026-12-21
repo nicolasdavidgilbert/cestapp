@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useRef, useState } from 'react'
 import { CheckedListItemRow, PendingListItemRow } from '@/src/features/dashboard/components/list/ListItemRow'
+import { ListItemDetailModal } from '@/src/features/dashboard/components/list/ListItemDetailModal'
 import type { ListItem } from '@/src/features/dashboard/types'
 
 function demoItem(id: string, title: string, price: number, quantity: number, checked = false): ListItem {
@@ -21,6 +22,14 @@ const initialItems: ListItem[] = [
   demoItem('pasta', 'Pasta integral', 1.15, 3),
   demoItem('pan', 'Pan de molde', 1.6, 1, true),
 ]
+
+/** Shown in the detail modal (long press a product); the demo never reads the backend. */
+const demoDescriptions: Record<string, string> = {
+  leche: 'Brik de 1 litro. La de siempre para el desayuno.',
+  huevos: 'Camperos si hay; si no, los normales.',
+  pasta: 'Macarrones o espirales, la marca da igual.',
+  pan: 'Integral, del grande.',
+}
 
 /**
  * Landing page demo built from the same rows as the real list screen. Everything is local state.
@@ -47,6 +56,8 @@ export function InteractiveListDemo({
   const startItems = compact ? compactInitialItems : initialItems
   const [items, setItems] = useState<ListItem[]>(startItems)
   const [lastMoved, setLastMoved] = useState<string | null>(null)
+  const [detail, setDetail] = useState<{ itemId: string; origin: HTMLElement } | null>(null)
+  const detailItem = detail ? items.find((item) => item.id === detail.itemId) ?? null : null
   const listRef = useRef<HTMLDivElement>(null)
   const [minHeight, setMinHeight] = useState<number>()
 
@@ -87,7 +98,12 @@ export function InteractiveListDemo({
     setItems((current) => current.filter((item) => !item.checked))
   }
 
+  function openDetail(item: ListItem, origin: HTMLElement) {
+    setDetail({ itemId: item.id, origin })
+  }
+
   function reset() {
+    setDetail(null)
     setLastMoved(null)
     setItems(startItems)
   }
@@ -103,6 +119,7 @@ export function InteractiveListDemo({
       >
         <div className="min-w-0">
           <h3 className="text-sm font-bold uppercase tracking-widest text-foreground">Lista semanal</h3>
+          <p className="mt-0.5 text-[10px] font-medium text-muted-foreground">Mantén pulsado un producto para ver su detalle</p>
         </div>
         <button
           type="button"
@@ -151,6 +168,7 @@ export function InteractiveListDemo({
                     onToggleChecked={toggleChecked}
                     onUpdateQuantity={updateQuantity}
                     onRemove={removeItem}
+                    onLongPress={openDetail}
                   />
                 </div>
               ))}
@@ -173,13 +191,23 @@ export function InteractiveListDemo({
             <div className="space-y-3">
               {checkedItems.map((item) => (
                 <div key={item.id} className={item.id === lastMoved ? 'animate-list-item-in' : undefined}>
-                  <CheckedListItemRow item={item} updating={false} onToggleChecked={toggleChecked} />
+                  <CheckedListItemRow item={item} updating={false} onToggleChecked={toggleChecked} onLongPress={openDetail} />
                 </div>
               ))}
             </div>
           </div>
         )}
       </div>
+
+      {detail && detailItem && (
+        <ListItemDetailModal
+          key={detailItem.id}
+          item={detailItem}
+          origin={detail.origin}
+          description={demoDescriptions[detailItem.product_id] ?? null}
+          onClose={() => setDetail(null)}
+        />
+      )}
     </div>
   )
 }
