@@ -5,7 +5,7 @@ import type { DragEvent as ReactDragEvent, MouseEvent as ReactMouseEvent, Pointe
 import type { DragPointer } from '@/src/hooks/useSortable'
 
 type LongPressOptions<T extends HTMLElement> = {
-  /** Milliseconds the pointer must stay down before the press is armed. */
+  /** Milliseconds the pointer must stay still before the press fires. */
   delay?: number
   /** Pixels the pointer may drift before the press is cancelled (a scroll) or, once armed, becomes a drag. */
   moveTolerance?: number
@@ -19,11 +19,13 @@ type LongPressOptions<T extends HTMLElement> = {
 type Press<T> = { element: T; pointerId: number; x: number; y: number; pageX: number; pageY: number; armed: boolean }
 
 /**
- * Long press with Pointer Events (touch, mouse and pen), in two steps:
- * holding still arms the press (a short vibration and a slight lift); then
- * releasing calls `onLongPress`, and moving instead calls `onDragStart`.
- * Moving before the press is armed cancels it, so scrolling still works.
- * The click after an armed press is swallowed, and no text is selected.
+ * Long press with Pointer Events (touch, mouse and pen). Holding still for
+ * `delay` arms the press with a short vibration and calls `onLongPress` right
+ * away, without waiting for the release (with no `onLongPress`, the element
+ * lifts slightly instead). Moving after that, still pressed, calls
+ * `onDragStart`. Moving before the press is armed cancels it, so scrolling
+ * still works. The click after an armed press is swallowed, and no text is
+ * selected.
  */
 export function useLongPress<T extends HTMLElement>(
   onLongPress: ((element: T) => void) | undefined,
@@ -73,8 +75,10 @@ export function useLongPress<T extends HTMLElement>(
         press.armed = true
         swallowClickRef.current = true
         window.getSelection()?.removeAllRanges()
-        press.element.style.scale = '1.02'
         navigator.vibrate?.(12)
+        const longPress = callbacksRef.current.onLongPress
+        if (longPress) longPress(press.element)
+        else press.element.style.scale = '1.02'
       }, delay)
 
       // On the window and the document: the release may land elsewhere (on
@@ -94,14 +98,8 @@ export function useLongPress<T extends HTMLElement>(
           { pointerId: press.pointerId, pageX: moveEvent.pageX, pageY: moveEvent.pageY, clientY: moveEvent.clientY }
         )
       }
-      const onUp = (upEvent: PointerEvent) => {
-        if (upEvent.pointerId !== press.pointerId) return
-        const armed = press.armed
-        end()
-        if (armed) callbacksRef.current.onLongPress?.(press.element)
-      }
-      const onCancel = (cancelEvent: PointerEvent) => {
-        if (cancelEvent.pointerId === press.pointerId) end()
+      const onEnd = (endEvent: PointerEvent) => {
+        if (endEvent.pointerId === press.pointerId) end()
       }
       // While pressing nothing gets selected, and an armed press does not
       // scroll the page when the finger starts to move.
@@ -110,14 +108,14 @@ export function useLongPress<T extends HTMLElement>(
         if (press.armed) touchEvent.preventDefault()
       }
       window.addEventListener('pointermove', onMove)
-      window.addEventListener('pointerup', onUp)
-      window.addEventListener('pointercancel', onCancel)
+      window.addEventListener('pointerup', onEnd)
+      window.addEventListener('pointercancel', onEnd)
       document.addEventListener('selectstart', preventSelection, true)
       document.addEventListener('touchmove', preventArmedScroll, { passive: false })
       removeListenersRef.current = () => {
         window.removeEventListener('pointermove', onMove)
-        window.removeEventListener('pointerup', onUp)
-        window.removeEventListener('pointercancel', onCancel)
+        window.removeEventListener('pointerup', onEnd)
+        window.removeEventListener('pointercancel', onEnd)
         document.removeEventListener('selectstart', preventSelection, true)
         document.removeEventListener('touchmove', preventArmedScroll)
       }
