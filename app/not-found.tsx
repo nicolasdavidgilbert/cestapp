@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 export default function NotFound() {
   return (
-    <div className="relative min-h-screen text-foreground">
+    <div className="relative min-h-safe-screen text-foreground">
       <SiteHeader />
       <main className="mx-auto flex w-full max-w-2xl flex-col items-center gap-6 px-4 pt-40 pb-24 text-center sm:px-6">
         <p className="text-sm font-semibold uppercase tracking-wider text-secondary">Error 404</p>

@@ -622,7 +622,7 @@ export default function ListDetailPage() {
   }
 
   return (
-    <main className="min-h-screen w-full px-4 sm:px-6 py-10 pb-40">
+    <main className="min-h-safe-screen w-full px-4 sm:px-6 py-10 pb-40">
       <div className="mx-auto w-full max-w-4xl space-y-6">
         <header className="space-y-4">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">

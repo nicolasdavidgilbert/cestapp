@@ -16,7 +16,7 @@ export function PullToRefreshIndicator({ pull, ready, refreshing }: PullToRefres
     <div
       role="status"
       aria-label={refreshing ? 'Actualizando' : ready ? 'Suelta para actualizar' : 'Desliza para actualizar'}
-      className="pointer-events-none fixed top-0 left-1/2 z-50 -translate-x-1/2"
+      className="pointer-events-none fixed top-(--safe-top) left-1/2 z-50 -translate-x-1/2"
       style={{ transform: `translateY(${offset - 44}px)`, transition: pull === 0 ? 'transform 200ms ease-out' : 'none' }}
     >
       <div

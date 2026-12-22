@@ -7,10 +7,10 @@ import { MeshBackground } from './MeshBackground'
 
 export function AuthLayout({ children, title, subtitle, marketing }: AuthLayoutProps) {
   return (
-    <main className="relative min-h-screen selection:bg-secondary/30">
+    <main className="relative min-h-safe-screen selection:bg-secondary/30">
       <MeshBackground />
       
-      <div className="mx-auto flex min-h-screen w-full max-w-7xl flex-col items-center justify-center px-4 py-6">
+      <div className="mx-auto flex min-h-safe-screen w-full max-w-7xl flex-col items-center justify-center px-4 py-6">
         {/* Logo/Branding */}
         <Link href="/" className="group mb-6 flex items-center gap-3 transition-transform hover:scale-105 active:scale-95">
           {/* eslint-disable-next-line @next/next/no-img-element */}

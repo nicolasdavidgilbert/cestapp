@@ -93,7 +93,7 @@ export default function DownloadsPage() {
   }
 
   return (
-    <div className="relative min-h-screen text-foreground">
+    <div className="relative min-h-safe-screen text-foreground">
       {structuredData && (
         <script
           type="application/ld+json"

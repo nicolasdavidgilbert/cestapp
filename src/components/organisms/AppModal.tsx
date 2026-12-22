@@ -9,6 +9,8 @@ export function AppModal({ open, onClose, children, overlayClassName, panelClass
   return (
     <div
       className={cn(
+        // Transparent borders keep the panel off the system bars while the blur still covers them.
+        'border-t-(length:--safe-top) border-b-(length:--safe-bottom) border-transparent',
         'fixed inset-0 z-60 flex items-center justify-center bg-background/80 backdrop-blur-md p-0 sm:p-6',
         overlayClassName
       )}

@@ -285,7 +285,7 @@ export function ListItemDetailModal({ item, origin, onClose, description: provid
         aria-labelledby={titleId}
         className="relative w-full max-w-md origin-top-left overflow-hidden rounded-3xl border border-border bg-muted shadow-2xl will-change-transform"
       >
-        <div ref={contentRef} className="max-h-[80vh] space-y-6 overflow-y-auto p-6 sm:p-8">
+        <div ref={contentRef} className="max-h-[calc(80vh-var(--safe-bottom))] space-y-6 overflow-y-auto p-6 sm:p-8">
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0 space-y-2">
               <span

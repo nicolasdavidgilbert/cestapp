@@ -3,7 +3,7 @@ import { cn } from '@/src/utils/classNames'
 
 export function ProtectedPageLoader({ label }: { label: string }) {
   return (
-    <main className="flex min-h-screen items-center justify-center p-6 bg-background">
+    <main className="flex min-h-safe-screen items-center justify-center p-6 bg-background">
       <div className="flex flex-col items-center gap-4">
         <div className="h-12 w-12 animate-spin rounded-full border-4 border-border border-t-secondary" />
         <p className="text-sm font-bold uppercase tracking-widest text-secondary">{label}</p>

@@ -244,7 +244,7 @@ export default function DashboardPage() {
 
   return (
     <>
-      <main className="min-h-screen w-full px-4 sm:px-6 py-8 pb-40">
+      <main className="min-h-safe-screen w-full px-4 sm:px-6 py-8 pb-40">
         <div className="mx-auto w-full max-w-4xl space-y-10">
           {user ? <AccountDeletionBanner userId={user.id} /> : null}
           <CollectionPageHeader
@@ -324,7 +324,7 @@ export default function DashboardPage() {
         visible={!showCreateModal}
         ariaLabel="Crear lista nueva"
         onClick={() => setShowCreateModal(true)}
-        className="bottom-28 z-60!"
+        className="bottom-[calc(var(--safe-bottom)+7rem)]! z-60!"
       />
 
       {quickActionsList && (

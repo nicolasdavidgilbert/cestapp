@@ -20,14 +20,14 @@ type LegalDocumentProps = {
 /** Layout shared by the public legal pages (privacy and cookies). */
 export function LegalDocument({ title, intro, updatedOn, summary, sections }: LegalDocumentProps) {
   return (
-    <div className="relative min-h-screen text-foreground">
+    <div className="relative min-h-safe-screen text-foreground">
       <SiteHeader />
 
       <main className="mx-auto w-full max-w-7xl px-4 pt-32 pb-24 sm:px-6">
         {/* Mobile: index always visible as a scrollable bar under the header */}
         <nav
           aria-label="Índice"
-          className="sticky top-20 z-40 -mx-4 mb-8 border-b border-border bg-background/90 px-4 py-3 backdrop-blur-xl sm:-mx-6 sm:px-6 lg:hidden"
+          className="sticky top-[calc(var(--safe-top)+5rem)] z-40 -mx-4 mb-8 border-b border-border bg-background/90 px-4 py-3 backdrop-blur-xl sm:-mx-6 sm:px-6 lg:hidden"
         >
           <ol className="flex gap-2 overflow-x-auto pb-1 text-xs whitespace-nowrap">
             {sections.map((section, index) => (

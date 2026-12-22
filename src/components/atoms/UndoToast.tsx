@@ -15,7 +15,7 @@ export function UndoToast({ entryId, message, onUndo }: UndoToastProps) {
     <div
       key={entryId}
       role="status"
-      className="fixed bottom-28 left-1/2 z-70 flex w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 animate-list-item-in items-center justify-between gap-3 rounded-2xl border border-border bg-foreground py-2 pr-2 pl-4 text-xs font-bold text-background shadow-xl"
+      className="fixed bottom-[calc(var(--safe-bottom)+7rem)] left-1/2 z-70 flex w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 animate-list-item-in items-center justify-between gap-3 rounded-2xl border border-border bg-foreground py-2 pr-2 pl-4 text-xs font-bold text-background shadow-xl"
     >
       <span className="min-w-0 truncate">{message}</span>
       <button

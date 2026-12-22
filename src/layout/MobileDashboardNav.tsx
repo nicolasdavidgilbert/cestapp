@@ -38,7 +38,7 @@ export default function MobileDashboardNav() {
   const pathname = usePathname()
 
   return (
-    <nav className="fixed inset-x-0 bottom-6 z-40 px-4 sm:px-6">
+    <nav className="fixed inset-x-0 bottom-[calc(var(--safe-bottom)+1.5rem)] z-40 px-4 sm:px-6">
       <div className="mx-auto flex w-full max-w-lg items-center justify-around gap-2 rounded-2xl border border-border bg-muted/80 p-2 shadow-2xl backdrop-blur-2xl ring-1 ring-border/20">
         {navItems.map((item) => {
           const isActive =

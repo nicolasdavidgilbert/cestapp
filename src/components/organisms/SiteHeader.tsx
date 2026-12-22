@@ -15,7 +15,7 @@ export function SiteHeader({ accent = 'secondary' }: SiteHeaderProps) {
   const colors = accentClasses[accent]
 
   return (
-    <header className="fixed top-0 z-50 w-full border-b border-border bg-background/80 backdrop-blur-xl">
+    <header className="fixed top-0 z-50 w-full border-b border-border bg-background/80 backdrop-blur-xl pt-(--safe-top)">
       <div className="mx-auto flex h-20 w-full max-w-7xl items-center justify-between px-4 sm:px-6">
         <Link href="/" className="group flex shrink-0 items-center gap-3">
           {/* eslint-disable-next-line @next/next/no-img-element */}

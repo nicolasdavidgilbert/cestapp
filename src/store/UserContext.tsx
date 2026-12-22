@@ -60,7 +60,7 @@ function getNativeErrorMessage(error: unknown, fallback: string) {
 
 function SessionUnavailable({ onRetry }: { onRetry: () => void }) {
   return (
-    <main className="flex min-h-screen items-center justify-center px-6">
+    <main className="flex min-h-safe-screen items-center justify-center px-6">
       <section className="w-full max-w-md rounded-3xl border border-border bg-background/90 p-8 text-center shadow-2xl backdrop-blur-xl">
         <h1 className="text-xl font-bold text-foreground">No podemos comprobar tu sesión</h1>
         <p className="mt-3 text-sm leading-relaxed text-muted-foreground">

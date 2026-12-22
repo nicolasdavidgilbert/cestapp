@@ -182,7 +182,7 @@ export function ListQuickActionsSheet({ list, busy, onClose, onOpen, onShare, on
         onPointerUp={onPanelPointerEnd}
         onPointerCancel={onPanelPointerEnd}
         onClickCapture={onPanelClickCapture}
-        className="relative w-full max-w-sm animate-list-item-in touch-none rounded-t-4xl border border-border bg-muted p-3 pb-8 shadow-2xl select-none sm:rounded-4xl sm:pb-3"
+        className="relative w-full max-w-sm animate-list-item-in touch-none rounded-t-4xl border border-border bg-muted p-3 pb-[calc(var(--safe-bottom)+2rem)] shadow-2xl select-none sm:rounded-4xl sm:pb-3"
       >
         <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-foreground/15 sm:hidden" aria-hidden="true" />
         <div className="px-4 pt-2 pb-3">

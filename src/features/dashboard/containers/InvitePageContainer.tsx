@@ -64,7 +64,7 @@ export default function InvitePage() {
   }, [authLoading, router, token, user])
 
   return (
-    <main className="flex min-h-screen items-center justify-center p-6">
+    <main className="flex min-h-safe-screen items-center justify-center p-6">
       <section className="w-full max-w-xl rounded-[2.5rem] border border-border bg-card/60 p-10 backdrop-blur-xl shadow-2xl text-center space-y-8">
         {loading ? (
           <div className="space-y-6">

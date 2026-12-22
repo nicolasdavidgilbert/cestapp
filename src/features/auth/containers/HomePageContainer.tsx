@@ -131,7 +131,7 @@ export default function HomePage() {
   }, [router])
 
   return (
-    <div className="relative min-h-screen text-foreground selection:bg-secondary/30 selection:text-secondary-foreground">
+    <div className="relative min-h-safe-screen text-foreground selection:bg-secondary/30 selection:text-secondary-foreground">
       <MeshBackground />
       
       {/* Header / Nav */}

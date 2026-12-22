@@ -3,6 +3,7 @@ import { Geist } from "next/font/google";
 import "./globals.css";
 import { UserProvider } from "@/src/store/UserContext";
 import { MeshBackground } from "@/src/features/auth/components/MeshBackground";
+import { SystemBarsBlur } from "@/src/components/atoms/SystemBarsBlur";
 import { SERVICE_URL } from "@/src/features/legal/legalConfig";
 import { HOME_DESCRIPTION, HOME_TITLE, SITE_NAME } from "@/src/features/seo/pageMetadata";
 
@@ -35,6 +36,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: "#2d7a44",
+  // Draw under the system bars; without it Capacitor leaves two empty strips there.
+  viewportFit: "cover",
 };
 
 export default function RootLayout({
@@ -49,8 +52,9 @@ export default function RootLayout({
       >
         <MeshBackground />
         <UserProvider>
-          <div className="relative z-10 w-full overflow-x-clip">
+          <div className="relative z-10 w-full overflow-x-clip pt-(--safe-top) pr-(--safe-right) pb-(--safe-bottom) pl-(--safe-left)">
             {children}
+            <SystemBarsBlur />
           </div>
         </UserProvider>
       </body>
