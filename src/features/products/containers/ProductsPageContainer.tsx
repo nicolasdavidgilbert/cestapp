@@ -16,11 +16,10 @@ import { isAuthErrorMessage } from '@/src/utils/authErrors'
 import { deletePriceHistoryEntry, fetchProductPriceHistory, fetchProductsByUser, insertPriceHistory, insertProduct, reconcileProducts, updatePriceHistoryEntry, updateProductCurrentPrice, updateProductDetails } from '@/src/features/products/services/productsService'
 import { useProductsDerivedState } from '@/src/features/products/hooks/useProductsDerivedState'
 import { useCachedCollection } from '@/src/hooks/useCachedCollection'
+import { PRODUCTS_CACHE_LEGACY_KEY, PRODUCTS_CACHE_PREFIX } from '@/src/utils/localCache'
 import { useProtectedUser } from '@/src/hooks/useProtectedUser'
 import { createOptimisticId, parseOptionalPrice, parseRequiredPrice } from '@/src/utils/productValues'
 
-const PRODUCTS_CACHE_TTL_MS = 5 * 60 * 1000
-const PRODUCTS_CACHE_PREFIX = 'products_cache_v1:'
 const PRODUCTS_MIN_REFETCH_GAP_MS = 8 * 1000
 
 export default function ProductsPage() {
@@ -54,8 +53,7 @@ export default function ProductsPage() {
   } = useCachedCollection<ProductRecord>({
     userId: user?.id,
     cachePrefix: PRODUCTS_CACHE_PREFIX,
-    legacyValueKey: 'products',
-    ttlMs: PRODUCTS_CACHE_TTL_MS,
+    legacyValueKey: PRODUCTS_CACHE_LEGACY_KEY,
     minRefetchGapMs: PRODUCTS_MIN_REFETCH_GAP_MS,
     load: fetchProductCollection,
     reconcile: reconcileProducts,

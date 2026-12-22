@@ -11,6 +11,9 @@ export function parseRequiredPrice(value: string): number | undefined {
   return typeof parsed === 'number' ? parsed : undefined
 }
 
+/** Items shown before the server has created them; never saved on the device. */
+export const OPTIMISTIC_ID_PREFIX = 'optimistic-'
+
 export function createOptimisticId(prefix: string) {
   const suffix =
     typeof globalThis.crypto?.randomUUID === 'function'

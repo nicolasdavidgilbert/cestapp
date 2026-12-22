@@ -8,6 +8,8 @@ import { EmailPreferencesSection } from '@/src/features/dashboard/components/pro
 import { ProfileForm } from '@/src/features/dashboard/components/profile/ProfileForm'
 import { Toast } from '@/src/components/atoms/Toast'
 import { ProtectedPageLoader } from '@/src/components/atoms/AsyncPageState'
+import { isNativeCapacitorApp } from '@/src/features/auth/services/oauthService'
+import { getSyncStatus } from '@/src/features/offline/services/syncEngine'
 import { useProtectedUser } from '@/src/hooks/useProtectedUser'
 import { useTimedValue } from '@/src/hooks/useTimedValue'
 
@@ -19,6 +21,13 @@ export default function ProfilePage() {
   const { value: themeSuccess, show: showThemeSuccess, clear: clearThemeSuccess } = useTimedValue('', 1800)
 
   async function handleSignOut() {
+    const { offline, pending } = getSyncStatus()
+    // On the web the session can only be closed by the server.
+    if (offline && !isNativeCapacitorApp()) {
+      window.alert('Necesitas conexión para cerrar sesión.')
+      return
+    }
+    if (pending > 0 && !window.confirm('Hay cambios sin enviar en este dispositivo. Si cierras sesión ahora se perderán. ¿Cerrar sesión?')) return
     await signOut()
     router.push('/sign-in')
   }

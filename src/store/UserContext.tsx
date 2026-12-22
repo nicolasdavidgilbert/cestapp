@@ -38,7 +38,14 @@ import {
   type WebAuthSession,
   type WebRefreshSession,
 } from '@/src/features/auth/services/webAuthService'
+import { clearOfflineData, forgetOfflineUser, readOfflineUser, saveOfflineUser } from '@/src/features/offline/services/offlineStorage'
+import { cancelListDownloads } from '@/src/features/offline/services/listDownloads'
+import { useOfflineSync } from '@/src/features/offline/hooks/useOfflineSync'
+import { SyncStatusPill } from '@/src/features/offline/components/SyncStatusPill'
 import { THEME_PREFERENCE_STORAGE_KEY, applyThemePreference, resolveThemePreference } from '@/src/features/auth/services/themePreference'
+
+// How long to wait for the session before opening with the saved user.
+const SESSION_WAIT_MS = 2_500
 
 const UserContext = createContext<UserContextType | null>(null)
 
@@ -122,6 +129,7 @@ export function UserProvider({ children }: UserProviderProps) {
     }
     replaceSupabaseClient()
 
+    forgetOfflineUser()
     setUser(null)
     setSessionUnavailable(false)
 
@@ -182,6 +190,15 @@ export function UserProvider({ children }: UserProviderProps) {
     return operation
   }, [refreshSecureNativeSession, refreshWebSession])
 
+  // With no connection, or a very slow one, the app opens with the last user and
+  // the data saved on the device; the session check goes on in the background.
+  const openWithSavedUser = useCallback(() => {
+    const savedUser = readOfflineUser()
+    if (!savedUser || isOutdatedNativeApp()) return
+    setUser((current) => current ?? savedUser)
+    setLoading(false)
+  }, [])
+
   const checkUser = useCallback(async () => {
     redirectedAfterRefreshFailureRef.current = false
 
@@ -199,13 +216,23 @@ export function UserProvider({ children }: UserProviderProps) {
       }
     }
 
-    await refreshSession()
+    const result = await refreshSession()
+    if (!result.ok && result.reason === 'transient') openWithSavedUser()
     setLoading(false)
-  }, [refreshSession])
+  }, [openWithSavedUser, refreshSession])
 
   useEffect(() => {
     queueMicrotask(() => void checkUser())
-  }, [checkUser])
+    const timer = window.setTimeout(openWithSavedUser, navigator.onLine === false ? 0 : SESSION_WAIT_MS)
+    return () => window.clearTimeout(timer)
+  }, [checkUser, openWithSavedUser])
+
+  // Kept without tokens, only once the server has confirmed who it is.
+  useEffect(() => {
+    if (user && getCurrentAccessToken()) saveOfflineUser(user)
+  }, [user])
+
+  useOfflineSync({ userId: user?.id, refreshSession })
 
   useEffect(() => {
     const nextTheme = resolveThemePreference(user?.profile?.theme)
@@ -380,6 +407,7 @@ export function UserProvider({ children }: UserProviderProps) {
   }, [checkUser, persistProfile, user])
 
   async function signOut() {
+    const signedOutUserId = user?.id
     if (isNativeCapacitorApp()) {
       if (canUseSecureNativeSession()) {
         await signOutNative().catch(() => clearNativeSecureSession())
@@ -388,6 +416,8 @@ export function UserProvider({ children }: UserProviderProps) {
       await signOutWeb()
     }
     replaceSupabaseClient()
+    cancelListDownloads()
+    if (signedOutUserId) clearOfflineData(signedOutUserId)
 
     setUser(null)
     setSessionUnavailable(false)
@@ -422,6 +452,7 @@ export function UserProvider({ children }: UserProviderProps) {
       }}
     >
       {showUnavailableState ? <SessionUnavailable onRetry={retrySession} /> : children}
+      {user ? <SyncStatusPill /> : null}
     </UserContext.Provider>
   )
 }

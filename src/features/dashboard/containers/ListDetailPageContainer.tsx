@@ -25,8 +25,11 @@ import { useTimedValue } from '@/src/hooks/useTimedValue'
 import type { CreatedListProduct, DashboardTab, DashboardTabDefinition, InviteExpiryOption, InviteLink, ListChangedRealtimePayload, ListItem, RealtimeEventPayload, ShareByEmailResult, ShoppingList, ShoppingListShare } from '@/src/features/dashboard/types'
 import type { ProductSummary } from '@/src/types/product'
 import { getListChannel } from '@/src/features/dashboard/services/realtimeService'
-import { createOptimisticId, parseOptionalPrice } from '@/src/utils/productValues'
+import { OPTIMISTIC_ID_PREFIX, createOptimisticId, parseOptionalPrice } from '@/src/utils/productValues'
 import { firstRpcRow } from '@/src/utils/rpc'
+import { isOfflineError } from '@/src/features/offline/services/connectivity'
+import { applyPendingOps } from '@/src/features/offline/services/pendingOps'
+import { localOpsSince } from '@/src/features/offline/services/syncEngine'
 import { createInviteLinkRecord, createProductForList, reorderListItems, deleteListShare, deleteShoppingList, fetchListItemByProduct, fetchListProductSummary, formatInviteStatus, getInviteExpiryDate, inviteExpiryOptions, publishListRealtimeEvent, publishUserListsRealtimeEvent, revokeInviteLinkRecord, shareListWithEmail, updateShoppingListName } from '@/src/features/dashboard/services/listDetailService'
 
 
@@ -107,10 +110,8 @@ export default function ListDetailPage() {
     addExistingProduct,
     removeCheckedItems,
     removeItem,
-    removingCheckedItems,
     toggleChecked,
     updateQuantity,
-    updatingItems,
   } = useListItemMutations({
     listId,
     items,
@@ -119,7 +120,6 @@ export default function ListDetailPage() {
     setError,
     setProductSearch,
     setShowAddProduct,
-    publishListEvent,
     showSuccess,
   })
 
@@ -220,6 +220,15 @@ export default function ListDetailPage() {
       }
     },
     [loadData, setItems, setProducts]
+  )
+
+  // Our changes still waiting to be sent will be the last word: keep them on top.
+  const handleListRealtimeChange = useCallback(
+    (payload: ListChangedRealtimePayload) => {
+      applyRealtimeListChange(payload)
+      setItems((current) => applyPendingOps(current, localOpsSince(listId, Infinity)))
+    },
+    [applyRealtimeListChange, listId, setItems]
   )
 
   const handleMembersRealtimeChange = useCallback(() => {
@@ -546,18 +555,19 @@ export default function ListDetailPage() {
     undoToast.show(`${item.product?.title || 'Producto'} eliminado`, {
       onUndo: () => setItemHidden(item.id, false),
       onCommit: () => {
-        void removeItem(item.id, { confirm: false }).finally(() => setItemHidden(item.id, false))
+        removeItem(item.id, { confirm: false })
+        setItemHidden(item.id, false)
       },
     })
   }
 
   const swipeToggleItem = (item: ListItem) => {
-    void toggleChecked(item)
+    toggleChecked(item)
     const title = item.product?.title || 'Producto'
     undoToast.show(item.checked ? `${title} vuelve a Por comprar` : `${title} al carrito`, {
       onUndo: () => {
         const current = itemsRef.current.find((currentItem) => currentItem.id === item.id)
-        if (current && current.checked !== item.checked) void toggleChecked(current)
+        if (current && current.checked !== item.checked) toggleChecked(current)
       },
     })
   }
@@ -588,7 +598,7 @@ export default function ListDetailPage() {
       const { error: reorderError } = await reorderListItems(listId, orderedIds)
       if (reorderError) {
         setItems(previous)
-        setError('No se pudo guardar el orden de los productos. Inténtalo de nuevo.')
+        setError(isOfflineError(reorderError) ? 'Necesitas conexión para cambiar el orden.' : 'No se pudo guardar el orden de los productos. Inténtalo de nuevo.')
         return
       }
       await publishListEvent('list_changed', { action: 'items_reordered', ordered_item_ids: orderedIds })
@@ -612,7 +622,7 @@ export default function ListDetailPage() {
     canManageMembers,
     listId,
     onInviteLinksChanged: handleInviteLinksRealtimeChange,
-    onListChanged: applyRealtimeListChange,
+    onListChanged: handleListRealtimeChange,
     onMembersChanged: handleMembersRealtimeChange,
     userId: user?.id ?? '',
   })
@@ -752,7 +762,7 @@ export default function ListDetailPage() {
                       {suggestedProducts.map((product) => (
                         <button
                           key={product.id}
-                          onClick={() => void addExistingProduct(product.id)}
+                          onClick={() => addExistingProduct(product.id)}
                           className="rounded-full border border-border bg-muted/20 px-3 py-1.5 text-[10px] font-bold text-muted-foreground transition-all hover:bg-muted/40 hover:text-foreground"
                         >
                           {product.title}
@@ -775,10 +785,10 @@ export default function ListDetailPage() {
                         <div key={id} ref={pendingSortable.getItemRef(id)}>
                         <PendingListItemRow
                           item={item}
-                          updating={updatingItems.has(item.id)}
-                          onToggleChecked={(nextItem) => void toggleChecked(nextItem)}
-                          onUpdateQuantity={(nextItem, delta) => void updateQuantity(nextItem, delta)}
-                          onRemove={(itemId) => void removeItem(itemId)}
+                          updating={item.id.startsWith(OPTIMISTIC_ID_PREFIX)}
+                          onToggleChecked={(nextItem) => toggleChecked(nextItem)}
+                          onUpdateQuantity={(nextItem, delta) => updateQuantity(nextItem, delta)}
+                          onRemove={(itemId) => removeItem(itemId)}
                           onSwipeToggle={swipeToggleItem}
                           onSwipeRemove={swipeRemoveItem}
                           onLongPress={openItemDetail}
@@ -808,14 +818,13 @@ export default function ListDetailPage() {
                       <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-primary/70 ml-1">En el carrito</p>
                       <button
                         type="button"
-                        onClick={() => void removeCheckedItems()}
-                        disabled={removingCheckedItems}
+                        onClick={() => removeCheckedItems()}
                         className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-destructive/20 bg-destructive/10 px-3 text-[10px] font-bold uppercase tracking-widest text-destructive transition-all hover:bg-destructive hover:text-destructive-foreground disabled:cursor-wait disabled:opacity-50"
                       >
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="h-3.5 w-3.5">
                           <path strokeLinecap="round" strokeLinejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
                         </svg>
-                        {removingCheckedItems ? 'Eliminando' : 'Vaciar'}
+                        Vaciar
                       </button>
                     </div>
                     <div className="space-y-3">
@@ -826,8 +835,8 @@ export default function ListDetailPage() {
                         <div key={id} ref={checkedSortable.getItemRef(id)}>
                         <CheckedListItemRow
                           item={item}
-                          updating={updatingItems.has(item.id)}
-                          onToggleChecked={(nextItem) => void toggleChecked(nextItem)}
+                          updating={item.id.startsWith(OPTIMISTIC_ID_PREFIX)}
+                          onToggleChecked={(nextItem) => toggleChecked(nextItem)}
                           onSwipeToggle={swipeToggleItem}
                           onSwipeRemove={swipeRemoveItem}
                           onLongPress={openItemDetail}
@@ -1064,7 +1073,7 @@ export default function ListDetailPage() {
         setNewProduct={setNewProduct}
         creatingProduct={creatingProduct}
         onClose={() => setShowAddProduct(false)}
-        onAddExistingProduct={(productId) => void addExistingProduct(productId)}
+        onAddExistingProduct={(productId) => addExistingProduct(productId)}
         onCreateMissingProduct={createMissingProduct}
         onCreateAndAddProduct={createAndAddProduct}
       />

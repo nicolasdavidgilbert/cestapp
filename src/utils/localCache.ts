@@ -1,4 +1,9 @@
-export function readLocalCache<T>(key: string, ttlMs: number, legacyValueKey?: string): T | null {
+/** The user's catalogue, as the products page shows it. */
+export const PRODUCTS_CACHE_PREFIX = 'products_cache_v1:'
+export const PRODUCTS_CACHE_LEGACY_KEY = 'products'
+
+/** Whatever its age: it is shown while the current data loads, or when there is no connection. */
+export function readLocalCache<T>(key: string, legacyValueKey?: string): T | null {
   try {
     const raw = localStorage.getItem(key)
     if (!raw) return null
@@ -6,7 +11,6 @@ export function readLocalCache<T>(key: string, ttlMs: number, legacyValueKey?: s
     const parsed = JSON.parse(raw) as Record<string, unknown>
     const savedAt = parsed.savedAt
     if (typeof savedAt !== 'number') return null
-    if (Date.now() - savedAt > ttlMs) return null
 
     if ('value' in parsed) return parsed.value as T
     if (legacyValueKey && legacyValueKey in parsed) return parsed[legacyValueKey] as T

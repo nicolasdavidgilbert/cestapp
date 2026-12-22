@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { fetchProductDescription } from '@/src/features/dashboard/services/listDetailService'
+import { readProductDescription } from '@/src/features/offline/services/offlineStorage'
+import { isOfflineError } from '@/src/features/offline/services/connectivity'
 import type { ListItemDetailModalProps } from '@/src/features/dashboard/types'
 
 const OPEN_MS = 420
@@ -133,8 +135,13 @@ export function ListItemDetailModal({ item, origin, onClose, description: provid
   useEffect(() => {
     if (!fetchDescription) return
     let cancelled = false
-    fetchProductDescription(productId).then(({ data }) => {
+    fetchProductDescription(productId).then(({ data, error }) => {
       if (cancelled) return
+      if (error && isOfflineError(error)) {
+        const saved = readProductDescription(productId)
+        setDescriptionState({ productId, description: saved === undefined ? 'La descripción no está disponible sin conexión.' : saved?.trim() || null })
+        return
+      }
       const text = typeof data?.description === 'string' ? data.description.trim() : ''
       setDescriptionState({ productId, description: text || null })
     })

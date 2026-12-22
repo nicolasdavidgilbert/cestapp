@@ -175,6 +175,13 @@
   --tracking-widest: calc(var(--tracking-normal) + 0.1em);
 
   --animate-list-item-in: list-item-in 300ms ease-out;
+  --animate-late-in: late-in 200ms ease-out 800ms backwards;
+}
+
+@keyframes late-in {
+  from {
+    opacity: 0;
+  }
 }
 
 @keyframes list-item-in {

@@ -51,15 +51,33 @@ const storageRows = [
   ],
   [
     <code key="name">dashboard_lists_cache_v1:&lt;id&gt;</code>,
-    'Copia temporal de tus listas para que el panel cargue al instante.',
+    'Copia de tus listas para que el panel cargue al instante y se vea sin conexión.',
     'Almacenamiento local (localStorage)',
-    'Se considera caducada a los 5 minutos y se sustituye en la siguiente carga',
+    'Se sustituye en cada carga con conexión y se borra al cerrar sesión',
   ],
   [
     <code key="name">products_cache_v1:&lt;id&gt;</code>,
-    'Copia temporal de tus productos para que la página cargue al instante.',
+    'Copia de tus productos para que la página cargue al instante y se vea sin conexión.',
     'Almacenamiento local (localStorage)',
-    'Se considera caducada a los 5 minutos y se sustituye en la siguiente carga',
+    'Se sustituye en cada carga con conexión y se borra al cerrar sesión',
+  ],
+  [
+    <code key="name">cesta_offline_v1:user</code>,
+    'Datos básicos de tu cuenta (nombre, correo y preferencias, sin contraseñas ni claves de acceso) para abrir la app sin conexión.',
+    'Almacenamiento local (localStorage)',
+    'Hasta que cierres sesión',
+  ],
+  [
+    <code key="name">cesta_offline_v1:&lt;id&gt;:…</code>,
+    'Copia del contenido de tus listas y de los cambios hechos sin conexión que aún no se han enviado.',
+    'Almacenamiento local (localStorage) e IndexedDB (cambios sin enviar)',
+    'Los cambios, hasta que se envían; todo, hasta que cierres sesión',
+  ],
+  [
+    <code key="name">cesta-pages, cesta-files</code>,
+    'Páginas y archivos de la propia app, sin datos personales, para que se abra sin conexión (service worker).',
+    'Caché del navegador (Cache Storage)',
+    'Se sustituyen con cada versión nueva',
   ],
   [
     <code key="name">oauth_code_verifier</code>,
@@ -108,12 +126,13 @@ const sections: LegalSectionEntry[] = [
       <>
         <p>
           Además de las cookies, la app guarda en tu dispositivo algunos datos para recordar tus
-          preferencias y cargar más rápido. No se envían a ningún tercero.
+          preferencias, cargar más rápido y poder usar tus listas sin conexión. No se envían a ningún tercero.
         </p>
         <LegalTable headers={['Clave', 'Para qué sirve', 'Dónde', 'Duración']} rows={storageRows} />
         <p>
           En la app de Android, la sesión se guarda cifrada con el almacén de claves de Android, solo
-          accesible para Cesta++. No usamos service workers, IndexedDB ni otras cachés del navegador.
+          accesible para Cesta++. Si la sesión caduca, los cambios sin enviar se conservan en el dispositivo
+          para enviarlos cuando vuelvas a entrar.
         </p>
       </>
     ),

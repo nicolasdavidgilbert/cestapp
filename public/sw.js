@@ -1,0 +1,165 @@
+/*
+ * Lets the app open without a connection. It saves the app's own pages and
+ * their files, never personal data: lists live in localStorage, and requests
+ * to the backend do not go through here.
+ */
+const PAGES_CACHE = 'cesta-pages-v1'
+const FILES_CACHE = 'cesta-files-v1'
+const LIST_PLACEHOLDER = '00000000-0000-4000-8000-000000000000'
+const LIST_PAGE = `/dashboard/${LIST_PLACEHOLDER}`
+const PAGES = ['/', '/dashboard', '/dashboard/profile', '/products', '/sign-in', LIST_PAGE]
+const LIST_PATH = /^\/dashboard\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i
+// Slow signal: better the saved page than a blank screen.
+const PAGE_TIMEOUT_MS = 2500
+
+const OFFLINE_HTML = `<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sin conexión</title>
+<body style="margin:0;min-height:100vh;display:grid;place-content:center;gap:16px;text-align:center;font-family:system-ui;background:#141612;color:#f1f3ee">
+<h1 style="font-size:20px;margin:0">Sin conexión</h1><p style="margin:0;color:#a1a59a">Esta página necesita internet.</p>
+<a href="/dashboard" style="color:#fbbf24;font-weight:700">Ir a mis listas</a></body></html>`
+
+function filesIn(text) {
+  const paths = new Set()
+  for (const [match] of text.matchAll(/(?:\/_next\/)?static\/(?:chunks|css|media)\/[\w.~%@/-]+\.(?:js|css|woff2)/g)) {
+    paths.add(match.startsWith('/_next/') ? match : `/_next/${match}`)
+  }
+  return paths
+}
+
+async function saveFile(cache, path) {
+  const saved = await cache.match(path)
+  if (saved) return saved
+  const response = await fetch(path)
+  if (!response.ok) throw new Error(`${response.status} ${path}`)
+  await cache.put(path, response.clone())
+  return response
+}
+
+/**
+ * Downloads the current pages. A page is replaced only once all its files are
+ * saved, so what is on the device always works, also in the middle of a deploy.
+ */
+async function savePages() {
+  const files = await caches.open(FILES_CACHE)
+  const pages = await caches.open(PAGES_CACHE)
+  const used = new Set()
+
+  const responses = await Promise.all(
+    PAGES.map(async (path) => {
+      const response = await fetch(path, { cache: 'no-store', credentials: 'omit' })
+      if (!response.ok || response.redirected) throw new Error(`${response.status} ${path}`)
+      const html = await response.text()
+      for (const file of filesIn(html)) used.add(file)
+      return [path, html, response.headers]
+    })
+  )
+
+  for (const path of [...used]) {
+    const response = await saveFile(files, path)
+    if (!path.endsWith('.css')) continue
+    // Fonts are named inside the CSS, relative to it.
+    for (const [, url] of (await response.clone().text()).matchAll(/url\(["']?([^"')]+\.woff2)["']?\)/g)) {
+      const font = new URL(url, new URL(path, self.location.origin)).pathname
+      used.add(font)
+      await saveFile(files, font)
+    }
+  }
+
+  await Promise.all(
+    responses.map(([path, html, headers]) => {
+      const saved = new Headers({ 'Content-Type': 'text/html; charset=utf-8' })
+      const policy = headers.get('Content-Security-Policy')
+      if (policy) saved.set('Content-Security-Policy', policy)
+      return pages.put(path, new Response(html, { headers: saved }))
+    })
+  )
+
+  // Files of older versions. The page on screen may still want one: the
+  // network has it, and so has the browser's own cache.
+  for (const request of await files.keys()) {
+    if (!used.has(new URL(request.url).pathname)) await files.delete(request)
+  }
+}
+
+let saving = null
+function savePagesOnce() {
+  saving ??= savePages().finally(() => {
+    saving = null
+  })
+  return saving
+}
+
+async function savedPage(url) {
+  const pages = await caches.open(PAGES_CACHE)
+  const list = url.pathname.match(LIST_PATH)
+  if (list) {
+    // One page serves every list: only the id changes, and it has the same length.
+    const response = await pages.match(LIST_PAGE)
+    if (!response) return null
+    const html = (await response.text()).replaceAll(LIST_PLACEHOLDER, list[1])
+    return new Response(html, { headers: response.headers })
+  }
+  return pages.match(url.pathname.replace(/(.)\/$/, '$1'))
+}
+
+async function openPage(request, url) {
+  const saved = await savedPage(url)
+  // Inside the app the front page only leads to /dashboard: no need to wait for it.
+  if (saved && url.pathname === '/') return saved
+  const controller = new AbortController()
+  const timer = saved && setTimeout(() => controller.abort(), PAGE_TIMEOUT_MS)
+  try {
+    return await fetch(request, { signal: controller.signal })
+  } catch {
+    return saved || new Response(OFFLINE_HTML, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/** Moving inside the app. On failure Next.js opens the page itself, and `openPage` answers. */
+async function openInApp(request) {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), PAGE_TIMEOUT_MS)
+  try {
+    return await fetch(request, { signal: controller.signal })
+  } catch {
+    return Response.error()
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+self.addEventListener('install', (event) => {
+  self.skipWaiting()
+  event.waitUntil(savePagesOnce())
+})
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    (async () => {
+      for (const name of await caches.keys()) {
+        if (name.startsWith('cesta-') && name !== PAGES_CACHE && name !== FILES_CACHE) await caches.delete(name)
+      }
+      await self.clients.claim()
+    })()
+  )
+})
+
+self.addEventListener('message', (event) => {
+  if (event.data === 'save-pages') event.waitUntil(savePagesOnce().catch(() => undefined))
+})
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event
+  const url = new URL(request.url)
+  if (request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return
+
+  if (request.mode === 'navigate') {
+    event.respondWith(openPage(request, url))
+  } else if (url.pathname.startsWith('/_next/static/')) {
+    // Their names change with their content, so a saved one is always right.
+    event.respondWith(caches.match(url.pathname, { cacheName: FILES_CACHE }).then((saved) => saved || fetch(request)))
+  } else if (request.headers.get('RSC') === '1' || url.searchParams.has('_rsc')) {
+    event.respondWith(openInApp(request))
+  }
+})

@@ -4,6 +4,15 @@ import {
   SUPABASE_PUBLISHABLE_KEY,
   SUPABASE_URL,
 } from '@/src/services/supabaseConfig'
+import { createOfflineError, trackedFetch } from '@/src/features/offline/services/connectivity'
+
+// Requests without a token would run as an anonymous user, for whom every table
+// looks empty. Opened offline there is no token yet: that is "no connection".
+const dataFetch: typeof fetch = (input, init) => {
+  const url = input instanceof Request ? input.url : String(input)
+  if (!currentAccessToken && url.startsWith(`${SUPABASE_URL}/rest/v1/`)) return Promise.reject(createOfflineError())
+  return trackedFetch(input, init)
+}
 
 type ClientListener = () => void
 
@@ -17,6 +26,9 @@ let currentAccessToken: string | null = null
 function createBrowserClient(): SupabaseClient {
   return createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
     accessToken: async () => currentAccessToken,
+    global: { fetch: dataFetch },
+    // Its retries keep the screen waiting 7 s with no network; trackedFetch has its own.
+    db: { retry: false },
   })
 }
 

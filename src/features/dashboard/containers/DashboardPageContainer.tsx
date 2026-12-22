@@ -24,10 +24,11 @@ import { createShoppingList, duplicateShoppingList, fetchListShares, fetchOwnLis
 import { useDashboardListsRealtime } from '@/src/features/dashboard/hooks/useDashboardListsRealtime'
 import { useDashboardListsDerivedState } from '@/src/features/dashboard/hooks/useDashboardListsDerivedState'
 import { useCachedCollection } from '@/src/hooks/useCachedCollection'
+import { isOfflineError } from '@/src/features/offline/services/connectivity'
+import { downloadLists } from '@/src/features/offline/services/listDownloads'
 import { useSortable } from '@/src/hooks/useSortable'
 import { useProtectedUser } from '@/src/hooks/useProtectedUser'
 
-const LISTS_CACHE_TTL_MS = 5 * 60 * 1000
 const LISTS_MIN_REFETCH_GAP_MS = 8 * 1000
 const LISTS_CACHE_PREFIX = 'dashboard_lists_cache_v1:'
 
@@ -53,6 +54,7 @@ export default function DashboardPage() {
     const ownedLists = (ownLists || []).map((list) => ({ ...list, access: 'owner' as const }))
 
     if (sharesError) {
+      if (isOfflineError(sharesError)) return { error: sharesError }
       return { data: ownedLists, error: sharesError }
     }
 
@@ -67,6 +69,7 @@ export default function DashboardPage() {
       const { data, error: sharedError } = await fetchSharedLists(sharedIds)
 
       if (sharedError) {
+        if (isOfflineError(sharedError)) return { error: sharedError }
         return {
           data: mergeDashboardLists(ownLists || [], (shares as ShoppingListShare[]) || [], []),
           error: sharedError,
@@ -79,9 +82,11 @@ export default function DashboardPage() {
     const mergedLists = mergeDashboardLists(ownLists || [], (shares as ShoppingListShare[]) || [], sharedLists)
 
     // The user's own order. If it cannot be read the lists keep the default order.
-    const { data: positionRows } = await fetchUserListPositions()
+    const { data: positionRows, error: positionsError } = await fetchUserListPositions()
+    if (positionsError && isOfflineError(positionsError)) return { error: positionsError }
     const positions = new Map((positionRows || []).map((row) => [row.list_id as string, row.position as number]))
 
+    void downloadLists(userId, mergedLists)
     return { data: sortDashboardLists(mergedLists, positions) }
   }, [])
 
@@ -96,7 +101,6 @@ export default function DashboardPage() {
     userId: user?.id,
     cachePrefix: LISTS_CACHE_PREFIX,
     legacyValueKey: 'lists',
-    ttlMs: LISTS_CACHE_TTL_MS,
     minRefetchGapMs: LISTS_MIN_REFETCH_GAP_MS,
     load: fetchDashboardLists,
     reconcile: reconcileLists,
@@ -127,6 +131,8 @@ export default function DashboardPage() {
     if (createError) {
       setError(createError.message)
       setCreating(false)
+      // The message is on the page, behind the dialog. The name typed is kept.
+      setShowCreateModal(false)
       return
     }
 
@@ -227,7 +233,7 @@ export default function DashboardPage() {
       const { error: reorderError } = await reorderUserLists(orderedIds)
       if (reorderError) {
         setLists(previous)
-        setError('No se pudo guardar el orden de las listas. Inténtalo de nuevo.')
+        setError(isOfflineError(reorderError) ? 'Necesitas conexión para cambiar el orden.' : 'No se pudo guardar el orden de las listas. Inténtalo de nuevo.')
       }
     },
     [lists, listsById, setError, setLists]

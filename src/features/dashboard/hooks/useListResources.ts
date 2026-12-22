@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { InviteLink, ListItem, ShoppingList, ShoppingListShare } from '@/src/features/dashboard/types'
 import type { ProductSummary } from '@/src/types/product'
 import {
@@ -12,6 +12,12 @@ import {
   fetchOwnListProducts,
   fetchVisibleListProducts,
 } from '@/src/features/dashboard/services/listDetailService'
+import { isOfflineError } from '@/src/features/offline/services/connectivity'
+import { attachProducts } from '@/src/features/offline/services/listDownloads'
+import { readListSnapshot, readProducts, removeListSnapshot, writeListSnapshot, writeProducts } from '@/src/features/offline/services/offlineStorage'
+import { applyPendingOps } from '@/src/features/offline/services/pendingOps'
+import { localOpsSince, subscribeToSyncReload } from '@/src/features/offline/services/syncEngine'
+import { OPTIMISTIC_ID_PREFIX } from '@/src/utils/productValues'
 
 export function useListResources({ listId, userId }: { listId: string; userId?: string }) {
   const [list, setList] = useState<ShoppingList | null>(null)
@@ -24,13 +30,16 @@ export function useListResources({ listId, userId }: { listId: string; userId?: 
   const [loadingInviteLinks, setLoadingInviteLinks] = useState(false)
   const [error, setError] = useState('')
 
+  // Something to show already: a failed reload then keeps it, with no error.
+  const hasDataRef = useRef(false)
+
   const canManageMembers = list?.owner_id === userId
 
   const loadMembers = useCallback(async () => {
     const { data, error: membersError } = await fetchListShareMembers(listId)
 
     if (membersError) {
-      setError(membersError.message)
+      if (!isOfflineError(membersError)) setError(membersError.message)
       return
     }
 
@@ -47,7 +56,7 @@ export function useListResources({ listId, userId }: { listId: string; userId?: 
     const { data, error: inviteError } = await fetchActiveInviteLinks(listId)
 
     if (inviteError) {
-      setError(inviteError.message)
+      if (!isOfflineError(inviteError)) setError(inviteError.message)
       setLoadingInviteLinks(false)
       return
     }
@@ -59,6 +68,20 @@ export function useListResources({ listId, userId }: { listId: string; userId?: 
   const loadData = useCallback(async () => {
     if (!userId) return
     setError('')
+    const startedAt = Date.now()
+
+    const failOffline = () => {
+      if (!hasDataRef.current) setError('Esta lista no está guardada en este dispositivo. Conéctate a internet para verla.')
+      setLoading(false)
+    }
+    const failWithoutAccess = (message: string) => {
+      removeListSnapshot(userId, listId)
+      hasDataRef.current = false
+      setList(null)
+      setItems([])
+      setError(message)
+      setLoading(false)
+    }
 
     const [listRes, itemsRes, ownProductsRes] = await Promise.all([
       fetchListById(listId),
@@ -68,6 +91,8 @@ export function useListResources({ listId, userId }: { listId: string; userId?: 
 
     const firstError = listRes.error ?? itemsRes.error ?? ownProductsRes.error
     if (firstError) {
+      if (isOfflineError(firstError)) return failOffline()
+      if (listRes.error?.code === 'PGRST116') return failWithoutAccess('Esta lista ya no existe o no tienes acceso.')
       setError(firstError.message)
       setLoading(false)
       return
@@ -80,24 +105,18 @@ export function useListResources({ listId, userId }: { listId: string; userId?: 
     }
 
     if (listRes.data.owner_id !== userId) {
-      const { data: membership } = await fetchListMembership(listId, userId)
+      const { data: membership, error: membershipError } = await fetchListMembership(listId, userId)
 
-      if (!membership) {
-        setError('No tienes permisos para ver esta lista.')
-        setLoading(false)
-        return
-      }
+      if (membershipError && isOfflineError(membershipError)) return failOffline()
+      if (!membership) return failWithoutAccess('No tienes permisos para ver esta lista.')
     }
-
-    const nextList = listRes.data as ShoppingList
-    setList(nextList)
-    setListNameDraft(nextList.name)
 
     let listProducts: ProductSummary[] = []
     if ((itemsRes.data || []).length > 0) {
       const { data: listProductsData, error: listProductsError } = await fetchVisibleListProducts(listId)
 
       if (listProductsError) {
+        if (isOfflineError(listProductsError)) return failOffline()
         setError(listProductsError.message)
         setLoading(false)
         return
@@ -106,20 +125,48 @@ export function useListResources({ listId, userId }: { listId: string; userId?: 
       listProducts = (listProductsData as ProductSummary[]) || []
     }
 
-    setItems(
-      (itemsRes.data || []).map((item) => ({
-        ...item,
-        product: listProducts.find((product) => product.id === item.product_id),
-      })) as ListItem[],
-    )
-    setProducts((ownProductsRes.data as ProductSummary[]) || [])
+    const nextList = listRes.data as ShoppingList
+    hasDataRef.current = true
+    setList(nextList)
+    setListNameDraft(nextList.name)
+    // Changes not sent yet, or sent while this was loading, stay on top.
+    setItems(applyPendingOps(attachProducts((itemsRes.data as ListItem[]) || [], listProducts), localOpsSince(listId, startedAt)))
+    const ownProducts = (ownProductsRes.data as ProductSummary[]) || []
+    setProducts(ownProducts)
+    writeProducts(userId, ownProducts)
     setLoading(false)
   }, [listId, userId])
 
+  // First what is saved on the device, then the current data.
   useEffect(() => {
     if (!userId || !listId) return
-    queueMicrotask(() => void loadData())
+    queueMicrotask(() => {
+      const saved = readListSnapshot(userId, listId)
+      if (saved) {
+        hasDataRef.current = true
+        setList(saved.list)
+        setListNameDraft(saved.list.name)
+        setItems(applyPendingOps(saved.items, localOpsSince(listId, Infinity)))
+        setProducts(readProducts(userId) ?? [])
+        setLoading(false)
+      }
+      void loadData()
+    })
   }, [listId, loadData, userId])
+
+  useEffect(
+    () =>
+      subscribeToSyncReload(() => {
+        setItems((current) => applyPendingOps(current, localOpsSince(listId, Infinity)))
+        void loadData()
+      }),
+    [listId, loadData]
+  )
+
+  useEffect(() => {
+    if (!userId || !list || list.id !== listId) return
+    writeListSnapshot(userId, { list, items: items.filter((item) => !item.id.startsWith(OPTIMISTIC_ID_PREFIX)) })
+  }, [items, list, listId, userId])
 
   useEffect(() => {
     if (!canManageMembers) return

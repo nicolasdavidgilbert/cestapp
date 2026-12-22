@@ -113,23 +113,6 @@ export function deleteListShare(shareId: string) {
   return getSupabaseClient().from('list_shares').delete().eq('id', shareId)
 }
 
-export function incrementListItemQuantity(itemId: string, quantity: number) {
-  return getSupabaseClient()
-    .from('shopping_list_items')
-    .update({ quantity })
-    .eq('id', itemId)
-    .select('*')
-    .single()
-}
-
-export function insertListItem(listId: string, productId: string) {
-  return getSupabaseClient()
-    .from('shopping_list_items')
-    .insert([{ list_id: listId, product_id: productId, quantity: 1 }])
-    .select('*')
-    .single()
-}
-
 export function createProductForList(listId: string, title: string, description: string | null, price: number | null) {
   return getSupabaseClient().rpc('create_product_for_list', {
     target_list_id: listId,
@@ -166,22 +149,6 @@ export function fetchListItemByProduct(listId: string, productId: string) {
     .eq('list_id', listId)
     .eq('product_id', productId)
     .single()
-}
-
-export function updateListItemChecked(itemId: string, checked: boolean) {
-  return getSupabaseClient().from('shopping_list_items').update({ checked }).eq('id', itemId)
-}
-
-export function updateListItemQuantity(itemId: string, quantity: number) {
-  return getSupabaseClient().from('shopping_list_items').update({ quantity }).eq('id', itemId)
-}
-
-export function deleteListItem(itemId: string) {
-  return getSupabaseClient().from('shopping_list_items').delete().eq('id', itemId)
-}
-
-export function deleteListItems(itemIds: string[]) {
-  return getSupabaseClient().from('shopping_list_items').delete().in('id', itemIds)
 }
 
 export function deleteShoppingList(listId: string) {

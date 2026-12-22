@@ -7,13 +7,14 @@ import type {
   CollectionUpdater,
 } from '@/src/types/collection'
 import { isAuthError } from '@/src/utils/authErrors'
+import { isOfflineError } from '@/src/features/offline/services/connectivity'
+import { subscribeToSyncReload } from '@/src/features/offline/services/syncEngine'
 import { readLocalCache, writeLocalCache } from '@/src/utils/localCache'
 
 type UseCachedCollectionOptions<T> = {
   userId?: string
   cachePrefix: string
   legacyValueKey?: string
-  ttlMs: number
   minRefetchGapMs: number
   load: (userId: string) => Promise<CollectionLoadResult<T>>
   reconcile: (previous: T[], incoming: T[]) => T[]
@@ -32,7 +33,6 @@ export function useCachedCollection<T>({
   userId,
   cachePrefix,
   legacyValueKey,
-  ttlMs,
   minRefetchGapMs,
   load,
   reconcile,
@@ -63,6 +63,13 @@ export function useCachedCollection<T>({
     })
   }, [writeCache])
 
+  // With no connection the saved copy is enough; without one, say why it is empty.
+  const describeError = useCallback((loadError: unknown) => {
+    if (!isOfflineError(loadError)) return errorMessage(loadError)
+    const saved = cacheKey ? readLocalCache<T[]>(cacheKey, legacyValueKey) : null
+    return saved ? '' : 'Conéctate a internet para descargar estos datos en este dispositivo.'
+  }, [cacheKey, legacyValueKey])
+
   const applyItems = useCallback((incoming: T[]) => {
     setItemsState((previous) => {
       const nextItems = reconcile(previous, incoming)
@@ -91,19 +98,17 @@ export function useCachedCollection<T>({
 
       if (activeUserIdRef.current !== userId) return
 
+      // A failed load says nothing about the data: what was on screen stays.
       if (result.data) applyItems(result.data)
-      else if (result.error) applyItems([])
-
-      setError(result.error ? errorMessage(result.error) : '')
+      setError(result.error ? describeError(result.error) : '')
     } catch (loadError) {
       if (activeUserIdRef.current === userId) {
-        applyItems([])
-        setError(errorMessage(loadError))
+        setError(describeError(loadError))
       }
     } finally {
       if (activeUserIdRef.current === userId) setLoading(false)
     }
-  }, [applyItems, load, minRefetchGapMs, refreshUser, userId])
+  }, [applyItems, describeError, load, minRefetchGapMs, refreshUser, userId])
 
   useEffect(() => {
     if (previousCacheKeyRef.current !== cacheKey) {
@@ -118,13 +123,15 @@ export function useCachedCollection<T>({
       return
     }
 
-    const cachedItems = readLocalCache<T[]>(cacheKey, ttlMs, legacyValueKey)
+    const cachedItems = readLocalCache<T[]>(cacheKey, legacyValueKey)
     if (cachedItems) applyItems(cachedItems)
 
     queueMicrotask(() => {
       void reload({ force: true, keepCurrentUI: Boolean(cachedItems) })
     })
-  }, [applyItems, cacheKey, legacyValueKey, reload, ttlMs, userId])
+  }, [applyItems, cacheKey, legacyValueKey, reload, userId])
+
+  useEffect(() => subscribeToSyncReload(() => void reload({ force: true, keepCurrentUI: true })), [reload])
 
   return {
     items,
