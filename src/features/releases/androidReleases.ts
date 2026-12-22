@@ -32,10 +32,28 @@ export const MIN_ANDROID_VERSION = 'Android 7.0 (API 24)'
 
 export const androidReleases: AndroidRelease[] = [
   {
+    versionName: '1.3.1',
+    versionCode: 5,
+    releasedOn: '2026-12-22',
+    status: 'current',
+    server: 'cestapp.nicogilbert.es',
+    changes: [
+      'La app arranca con fondo oscuro desde el icono hasta la primera pantalla, sin destello blanco.',
+      'Se instala encima de la 1.3 sin perder datos ni tener que volver a iniciar sesión.',
+    ],
+    download: {
+      url: 'https://github.com/nicolasdavidgilbert/cestapp/releases/download/android-v1.3.1/cesta-1.3.1.apk',
+      fileName: 'cesta-1.3.1.apk',
+      sizeBytes: 3_243_558,
+      sha256: 'a16c02fff4a0e6b7af851cb3aa4dac81bb421e8a5e646690c386475d4532b896',
+    },
+  },
+  {
     versionName: '1.3',
     versionCode: 4,
     releasedOn: '2026-12-05',
-    status: 'current',
+    status: 'supported',
+    statusNote: 'Sigue funcionando igual; solo cambia el fondo del arranque.',
     server: 'cestapp.nicogilbert.es',
     changes: [
       'Al registrarte desde la app puedes elegir si quieres recibir correos con novedades (desmarcado por defecto).',
@@ -55,7 +73,7 @@ export const androidReleases: AndroidRelease[] = [
     versionCode: 3,
     releasedOn: '2026-12-04',
     status: 'supported',
-    statusNote: 'Sigue funcionando, pero al registrarte desde ella no se guarda la elección sobre los correos de novedades. Recomendamos la 1.3.',
+    statusNote: 'Sigue funcionando, pero al registrarte desde ella no se guarda la elección sobre los correos de novedades. Recomendamos la 1.3.1.',
     server: 'cestapp.nicogilbert.es',
     changes: [
       'Conecta con el nuevo servidor de Cesta++ en cestapp.nicogilbert.es.',
