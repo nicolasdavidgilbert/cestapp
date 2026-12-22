@@ -3,8 +3,9 @@
  * their files, never personal data: lists live in localStorage, and requests
  * to the backend do not go through here.
  */
-const PAGES_CACHE = 'cesta-pages-v1'
-const FILES_CACHE = 'cesta-files-v1'
+// Also in src/features/offline/services/appShell.ts.
+const PAGES_CACHE = 'cesta-pages-v2'
+const FILES_CACHE = 'cesta-files-v2'
 const LIST_PLACEHOLDER = '00000000-0000-4000-8000-000000000000'
 const LIST_PAGE = `/dashboard/${LIST_PLACEHOLDER}`
 const PAGES = ['/', '/dashboard', '/dashboard/profile', '/products', '/sign-in', LIST_PAGE]
@@ -17,9 +18,10 @@ const OFFLINE_HTML = `<!doctype html><html lang="es"><meta charset="utf-8"><meta
 <h1 style="font-size:20px;margin:0">Sin conexión</h1><p style="margin:0;color:#a1a59a">Esta página necesita internet.</p>
 <a href="/dashboard" style="color:#fbbf24;font-weight:700">Ir a mis listas</a></body></html>`
 
+// Vercel serves them from /_next/static/immutable/, `next start` from /_next/static/.
 function filesIn(text) {
   const paths = new Set()
-  for (const [match] of text.matchAll(/(?:\/_next\/)?static\/(?:chunks|css|media)\/[\w.~%@/-]+\.(?:js|css|woff2)/g)) {
+  for (const [match] of text.matchAll(/(?:\/_next\/)?static\/[\w.~%@/-]+\.(?:js|css|woff2)/g)) {
     paths.add(match.startsWith('/_next/') ? match : `/_next/${match}`)
   }
   return paths
@@ -48,7 +50,10 @@ async function savePages() {
       const response = await fetch(path, { cache: 'no-store', credentials: 'omit' })
       if (!response.ok || response.redirected) throw new Error(`${response.status} ${path}`)
       const html = await response.text()
-      for (const file of filesIn(html)) used.add(file)
+      const pageFiles = [...filesIn(html)]
+      // Without its code a page would open and stay loading for ever.
+      if (!pageFiles.some((file) => file.endsWith('.js'))) throw new Error(`No files found in ${path}`)
+      for (const file of pageFiles) used.add(file)
       return [path, html, response.headers]
     })
   )
@@ -78,6 +83,8 @@ async function savePages() {
   for (const request of await files.keys()) {
     if (!used.has(new URL(request.url).pathname)) await files.delete(request)
   }
+
+  for (const client of await self.clients.matchAll({ includeUncontrolled: true })) client.postMessage('pages-saved')
 }
 
 let saving = null
