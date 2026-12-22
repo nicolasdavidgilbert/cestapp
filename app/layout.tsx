@@ -4,6 +4,7 @@ import "./globals.css";
 import { UserProvider } from "@/src/store/UserContext";
 import { MeshBackground } from "@/src/features/auth/components/MeshBackground";
 import { SystemBarsBlur } from "@/src/components/atoms/SystemBarsBlur";
+import { THEME_SCRIPT } from "@/src/features/auth/services/themeScript";
 import { SERVICE_URL } from "@/src/features/legal/legalConfig";
 import { HOME_DESCRIPTION, HOME_TITLE, SITE_NAME } from "@/src/features/seo/pageMetadata";
 
@@ -46,7 +47,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="es" className="h-full antialiased">
+    // The script below adds the theme class before React starts.
+    <html lang="es" className="h-full antialiased" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body
         className={`${geistSans.className} relative min-h-screen w-full overflow-x-clip bg-background text-foreground selection:bg-secondary/30 selection:text-secondary-foreground`}
       >

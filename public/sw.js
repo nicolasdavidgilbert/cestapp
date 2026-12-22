@@ -27,6 +27,9 @@ function filesIn(text) {
   return paths
 }
 
+const payloadKey = (path) => `${path}?payload`
+const isPayload = (response) => (response.headers.get('Content-Type') || '').startsWith('text/x-component')
+
 async function saveFile(cache, path) {
   const saved = await cache.match(path)
   if (saved) return saved
@@ -44,6 +47,18 @@ async function savePages() {
   const files = await caches.open(FILES_CACHE)
   const pages = await caches.open(PAGES_CACHE)
   const used = new Set()
+
+  // What Next.js asks for when moving inside the app: with it saved, a page opens
+  // without reloading. Optional: if it is missing the page is opened from its HTML.
+  const payloads = await Promise.all(
+    PAGES.map(async (path) => {
+      const response = await fetch(`${path}?_rsc`, { cache: 'no-store', credentials: 'omit', headers: { RSC: '1' } }).catch(() => null)
+      if (!response?.ok || response.redirected || !isPayload(response)) return null
+      const text = await response.text()
+      for (const file of filesIn(text)) used.add(file)
+      return [path, text]
+    })
+  )
 
   const responses = await Promise.all(
     PAGES.map(async (path) => {
@@ -78,6 +93,14 @@ async function savePages() {
     })
   )
 
+  await Promise.all(
+    PAGES.map((path, index) => {
+      const payload = payloads[index]
+      if (!payload) return pages.delete(payloadKey(path))
+      return pages.put(payloadKey(path), new Response(payload[1], { headers: { 'Content-Type': 'text/x-component' } }))
+    })
+  )
+
   // Files of older versions. The page on screen may still want one: the
   // network has it, and so has the browser's own cache.
   for (const request of await files.keys()) {
@@ -95,17 +118,18 @@ function savePagesOnce() {
   return saving
 }
 
-async function savedPage(url) {
+/** A saved page, or with `keyOf` what goes with it. */
+async function savedPage(url, keyOf = (path) => path) {
   const pages = await caches.open(PAGES_CACHE)
   const list = url.pathname.match(LIST_PATH)
   if (list) {
     // One page serves every list: only the id changes, and it has the same length.
-    const response = await pages.match(LIST_PAGE)
+    const response = await pages.match(keyOf(LIST_PAGE))
     if (!response) return null
-    const html = (await response.text()).replaceAll(LIST_PLACEHOLDER, list[1])
-    return new Response(html, { headers: response.headers })
+    const text = (await response.text()).replaceAll(LIST_PLACEHOLDER, list[1])
+    return new Response(text, { headers: response.headers })
   }
-  return pages.match(url.pathname.replace(/(.)\/$/, '$1'))
+  return pages.match(keyOf(url.pathname.replace(/(.)\/$/, '$1')))
 }
 
 async function openPage(request, url) {
@@ -129,7 +153,11 @@ async function openPage(request, url) {
 let offline = false
 
 /** Moving inside the app. On failure Next.js opens the page itself, and `openPage` answers. */
-async function openInApp(request) {
+async function openInApp(request, url) {
+  // Next.js checks its version and, if it is not that of the page on screen, reloads.
+  const isPrefetch = request.headers.has('Next-Router-Prefetch') || request.headers.has('Next-Router-Segment-Prefetch')
+  const saved = !isPrefetch && url.pathname !== '/sign-in' && (await savedPage(url, payloadKey))
+  if (saved) return saved
   if (offline) return Response.error()
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), PAGE_TIMEOUT_MS)
@@ -174,6 +202,6 @@ self.addEventListener('fetch', (event) => {
     // Their names change with their content, so a saved one is always right.
     event.respondWith(caches.match(url.pathname, { cacheName: FILES_CACHE }).then((saved) => saved || fetch(request)))
   } else if (request.headers.get('RSC') === '1' || url.searchParams.has('_rsc')) {
-    event.respondWith(openInApp(request))
+    event.respondWith(openInApp(request, url))
   }
 })

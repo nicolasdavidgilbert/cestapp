@@ -13,10 +13,15 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
+        <!-- Also seen behind the system bars until the page is drawn under them. -->
+        <item name="android:windowBackground">#141612</item>
     </style>
 
 
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
-        <item name="android:background">@drawable/splash</item>
+        <!-- The app's dark background, as in app/globals.css, whatever the phone's theme. -->
+        <item name="windowSplashScreenBackground">#141612</item>
+        <item name="android:windowBackground">#141612</item>
+        <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
     </style>
 </resources>
