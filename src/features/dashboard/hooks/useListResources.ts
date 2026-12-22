@@ -20,18 +20,21 @@ import { localOpsSince, subscribeToSyncReload } from '@/src/features/offline/ser
 import { OPTIMISTIC_ID_PREFIX } from '@/src/utils/productValues'
 
 export function useListResources({ listId, userId }: { listId: string; userId?: string }) {
-  const [list, setList] = useState<ShoppingList | null>(null)
-  const [items, setItems] = useState<ListItem[]>([])
-  const [products, setProducts] = useState<ProductSummary[]>([])
+  // Coming from another page of the app the user is known: what is saved shows
+  // from the first moment, which the transition between pages needs.
+  const [saved] = useState(() => (userId ? readListSnapshot(userId, listId) : null))
+  const [list, setList] = useState<ShoppingList | null>(saved?.list ?? null)
+  const [items, setItems] = useState<ListItem[]>(() => (saved ? applyPendingOps(saved.items, localOpsSince(listId, Infinity)) : []))
+  const [products, setProducts] = useState<ProductSummary[]>(() => (saved && userId ? readProducts(userId) ?? [] : []))
   const [members, setMembers] = useState<ShoppingListShare[]>([])
   const [inviteLinks, setInviteLinks] = useState<InviteLink[]>([])
-  const [listNameDraft, setListNameDraft] = useState('')
-  const [loading, setLoading] = useState(true)
+  const [listNameDraft, setListNameDraft] = useState(saved?.list.name ?? '')
+  const [loading, setLoading] = useState(!saved)
   const [loadingInviteLinks, setLoadingInviteLinks] = useState(false)
   const [error, setError] = useState('')
 
   // Something to show already: a failed reload then keeps it, with no error.
-  const hasDataRef = useRef(false)
+  const hasDataRef = useRef(Boolean(saved))
 
   const canManageMembers = list?.owner_id === userId
 

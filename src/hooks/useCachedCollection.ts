@@ -38,16 +38,18 @@ export function useCachedCollection<T>({
   reconcile,
   refreshUser,
 }: UseCachedCollectionOptions<T>) {
-  const [items, setItemsState] = useState<T[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const lastFetchAtRef = useRef(0)
   const activeUserIdRef = useRef(userId)
-  const previousCacheKeyRef = useRef<string | null>(null)
 
   activeUserIdRef.current = userId
 
   const cacheKey = userId ? cachePrefix + userId : undefined
+  // Coming from another page of the app the user is known: the saved copy shows
+  // from the first moment, which the transition between pages needs.
+  const [items, setItemsState] = useState<T[]>(() => (cacheKey && readLocalCache<T[]>(cacheKey, legacyValueKey)) || [])
+  const previousCacheKeyRef = useRef(cacheKey ?? null)
 
   const writeCache = useCallback((nextItems: T[]) => {
     if (cacheKey) writeLocalCache(cacheKey, nextItems, legacyValueKey)

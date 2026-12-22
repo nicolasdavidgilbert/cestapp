@@ -1,4 +1,4 @@
-import { memo } from 'react'
+import { memo, ViewTransition } from 'react'
 import Link from 'next/link'
 import type { DashboardListCardProps } from '@/src/features/dashboard/types'
 
@@ -12,7 +12,10 @@ export const DashboardListCard = memo(function DashboardListCard({ list, saved, 
       <div className="flex items-start justify-between gap-4">
         <div className="space-y-1">
           <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-secondary/70">Lista de compra</p>
-          <h3 className="text-xl font-bold text-foreground group-hover:text-secondary transition-colors">{list.name}</h3>
+          {/* Slides to the title of the list's page. As wide as its text, so that it is not stretched. */}
+          <ViewTransition name={`list-name-${list.id}`} share="list-name" default="none">
+            <h3 className="w-fit text-xl font-bold text-foreground group-hover:text-secondary transition-colors">{list.name}</h3>
+          </ViewTransition>
         </div>
         {list.access === 'owner' ? (
           <span className="rounded-full bg-secondary/10 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-secondary ring-1 ring-secondary/20">
@@ -56,7 +59,7 @@ export const DashboardListCard = memo(function DashboardListCard({ list, saved, 
   }
 
   return (
-    <Link href={`/dashboard/${list.id}`} className={`${CARD_CLASS} group hover:bg-muted/40 hover:-translate-y-1 active:scale-[0.98]`}>
+    <Link href={`/dashboard/${list.id}`} transitionTypes={['list-open']} className={`${CARD_CLASS} group hover:bg-muted/40 hover:-translate-y-1 active:scale-[0.98]`}>
       {content}
     </Link>
   )

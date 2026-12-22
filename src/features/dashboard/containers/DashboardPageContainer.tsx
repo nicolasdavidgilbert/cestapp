@@ -12,6 +12,7 @@ import { usePullToRefresh } from '@/src/hooks/usePullToRefresh'
 import { deleteShoppingList, fetchListShareMembers, publishListRealtimeEvent, publishUserListsRealtimeEvent, updateShoppingListName } from '@/src/features/dashboard/services/listDetailService'
 import { getListChannel } from '@/src/features/dashboard/services/realtimeService'
 import { useTimedValue } from '@/src/hooks/useTimedValue'
+import { ListPageTransition } from '@/src/components/atoms/ListPageTransition'
 import { DashboardListCard } from '@/src/features/dashboard/components/DashboardListCard'
 import { FloatingActionButton } from '@/src/components/atoms/FloatingActionButton'
 import { DragHandle } from '@/src/components/atoms/DragHandle'
@@ -262,7 +263,7 @@ export default function DashboardPage() {
   }
 
   return (
-    <>
+    <ListPageTransition>
       <main className="min-h-safe-screen w-full px-4 sm:px-6 py-8 pb-40">
         <div className="mx-auto w-full max-w-4xl space-y-10">
           {user ? <AccountDeletionBanner userId={user.id} /> : null}
@@ -352,7 +353,7 @@ export default function DashboardPage() {
           list={quickActionsList}
           busy={quickActionBusy}
           onClose={closeQuickActions}
-          onOpen={() => router.push(`/dashboard/${quickActionsList.id}`)}
+          onOpen={() => router.push(`/dashboard/${quickActionsList.id}`, { transitionTypes: ['list-open'] })}
           onShare={() => router.push(`/dashboard/${quickActionsList.id}#gestion`)}
           onDuplicate={() => void duplicateListQuick(quickActionsList)}
           onRename={(name) => void renameListQuick(quickActionsList, name)}
@@ -372,6 +373,6 @@ export default function DashboardPage() {
       />
 
       <MobileDashboardNav />
-    </>
+    </ListPageTransition>
   )
 }

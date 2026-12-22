@@ -201,6 +201,47 @@
   }
 }
 
+/* Between the lists and a list: the name travels, the rest leaves and arrives. */
+::view-transition {
+  /* Taps reach the new page without waiting for the end. */
+  pointer-events: none;
+}
+::view-transition-group(.list-name) {
+  animation-duration: 380ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+::view-transition-old(.list-page-out) {
+  animation: page-fade 140ms ease-out reverse both;
+}
+::view-transition-new(.list-page-in) {
+  --page-shift: 1.25rem;
+  animation: page-fade 260ms ease-out 80ms both, page-shift 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+::view-transition-new(.list-page-back) {
+  --page-shift: -0.75rem;
+  animation: page-fade 260ms ease-out 80ms both, page-shift 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes page-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes page-shift {
+  from {
+    translate: 0 var(--page-shift);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
 /* Full height of the screen, without the system bars. */
 @utility min-h-safe-screen {
   min-height: calc(100vh - var(--safe-top) - var(--safe-bottom));

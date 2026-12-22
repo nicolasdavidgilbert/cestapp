@@ -1,5 +1,5 @@
 'use client'
-import { useState, useCallback, useEffect, useMemo, useRef } from 'react'
+import { useState, useCallback, useEffect, useMemo, useRef, ViewTransition } from 'react'
 import { useRouter, useParams } from 'next/navigation'
 import Link from 'next/link'
 import { useListRealtime } from '@/src/features/dashboard/hooks/useListRealtime'
@@ -7,6 +7,7 @@ import { useListDerivedState } from '@/src/features/dashboard/hooks/useListDeriv
 import { useListItemMutations } from '@/src/features/dashboard/hooks/useListItemMutations'
 import { useListResources } from '@/src/features/dashboard/hooks/useListResources'
 import { PrimaryButton, TextInput } from '@/src/components/atoms/FormControls'
+import { ListPageTransition } from '@/src/components/atoms/ListPageTransition'
 import { UserAvatar } from '@/src/components/atoms/UserAvatar'
 import { AddProductModal } from '@/src/features/dashboard/components/list/AddProductModal'
 import { FloatingActionButton } from '@/src/components/atoms/FloatingActionButton'
@@ -632,6 +633,7 @@ export default function ListDetailPage() {
   }
 
   return (
+    <ListPageTransition>
     <main className="min-h-safe-screen w-full px-4 sm:px-6 py-10 pb-40">
       <div className="mx-auto w-full max-w-4xl space-y-6">
         <header className="space-y-4">
@@ -639,6 +641,7 @@ export default function ListDetailPage() {
             <div className="min-w-0 space-y-3">
               <Link
                 href="/dashboard"
+                transitionTypes={['list-close']}
                 className="group inline-flex items-center gap-2 rounded-full border border-border bg-muted/20 px-4 py-1.5 text-[10px] font-bold uppercase tracking-widest text-muted-foreground transition-all hover:bg-muted/40 hover:text-foreground"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor" className="w-3 h-3 transition-transform group-hover:-translate-x-1">
@@ -648,9 +651,11 @@ export default function ListDetailPage() {
               </Link>
               <div className="space-y-2">
                 <div className="space-y-0.5">
-                  <h1 className="truncate text-2xl font-bold tracking-tight text-foreground sm:text-3xl bg-clip-text text-transparent bg-linear-to-br from-foreground via-foreground/90 to-foreground/60">
-                    {list?.name || 'Cargando...'}
-                  </h1>
+                  <ViewTransition name={`list-name-${listId}`} share="list-name" default="none">
+                    <h1 className="w-fit max-w-full truncate text-2xl font-bold tracking-tight text-foreground sm:text-3xl bg-clip-text text-transparent bg-linear-to-br from-foreground via-foreground/90 to-foreground/60">
+                      {list?.name || 'Cargando...'}
+                    </h1>
+                  </ViewTransition>
                   <p className="text-xs text-muted-foreground font-medium tracking-tight sm:text-sm">Gestiona productos, cantidades y presupuesto.</p>
                 </div>
                 <div className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap">
@@ -1088,5 +1093,6 @@ export default function ListDetailPage() {
         />
       )}
     </main>
+    </ListPageTransition>
   )
 }
