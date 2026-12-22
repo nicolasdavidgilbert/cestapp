@@ -26,6 +26,8 @@ import { useDashboardListsDerivedState } from '@/src/features/dashboard/hooks/us
 import { useCachedCollection } from '@/src/hooks/useCachedCollection'
 import { isOfflineError } from '@/src/features/offline/services/connectivity'
 import { downloadLists } from '@/src/features/offline/services/listDownloads'
+import { useSavedLists } from '@/src/features/offline/hooks/useSavedLists'
+import { useSyncStatus } from '@/src/features/offline/hooks/useSyncStatus'
 import { useSortable } from '@/src/hooks/useSortable'
 import { useProtectedUser } from '@/src/hooks/useProtectedUser'
 
@@ -145,6 +147,17 @@ export default function DashboardPage() {
     } else {
       void loadLists({ force: true })
     }
+  }
+
+  const { offline } = useSyncStatus()
+  const savedLists = useSavedLists(user?.id)
+  const availabilityOf = (listId: string) => {
+    const saved = savedLists.has(listId)
+    return { saved, unavailable: offline && !saved }
+  }
+  // Every quick action of a list that is not on the device needs the connection.
+  const openQuickActions = (list: DashboardList) => {
+    if (!availabilityOf(list.id).unavailable) setQuickActionsList(list)
   }
 
   const { filteredLists } = useDashboardListsDerivedState({ lists, search })
@@ -291,8 +304,8 @@ export default function DashboardPage() {
             <section className="grid gap-6 sm:grid-cols-2">
               {searching
                 ? filteredLists.map((list) => (
-                    <LongPressArea key={list.id} onLongPress={() => setQuickActionsList(list)}>
-                      <DashboardListCard list={list} />
+                    <LongPressArea key={list.id} onLongPress={() => openQuickActions(list)}>
+                      <DashboardListCard list={list} {...availabilityOf(list.id)} />
                     </LongPressArea>
                   ))
                 : sortableLists.order.map((id) => {
@@ -303,14 +316,14 @@ export default function DashboardPage() {
                       <LongPressArea
                         key={id}
                         ref={sortableLists.getItemRef(id)}
-                        onLongPress={() => setQuickActionsList(list)}
+                        onLongPress={() => openQuickActions(list)}
                         onDragStart={(origin, current) => {
                           setQuickActionsList(null)
                           sortableLists.startDrag(id, origin, current)
                         }}
                         className="relative"
                       >
-                        <DashboardListCard list={list} />
+                        <DashboardListCard list={list} {...availabilityOf(list.id)} />
                         {/* Over the card's left padding, outside the link. */}
                         <DragHandle
                           handleProps={sortableLists.getHandleProps(id)}

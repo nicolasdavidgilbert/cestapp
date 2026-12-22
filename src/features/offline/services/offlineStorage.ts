@@ -9,6 +9,8 @@ const USER_KEY = PREFIX + 'user'
 // Kept by useCachedCollection, also personal data.
 const COLLECTION_CACHE_PREFIXES = ['dashboard_lists_cache_v1:', PRODUCTS_CACHE_PREFIX]
 
+const savedListsListeners = new Set<() => void>()
+
 const outboxKey = (userId: string) => `${PREFIX}${userId}:outbox`
 const productsKey = (userId: string) => `${PREFIX}${userId}:products`
 const listPrefix = (userId: string) => `${PREFIX}${userId}:list:`
@@ -123,14 +125,28 @@ export function readListSnapshot(userId: string, listId: string) {
 }
 
 export function writeListSnapshot(userId: string, snapshot: ListSnapshot) {
-  write(listPrefix(userId) + snapshot.list.id, snapshot)
+  const key = listPrefix(userId) + snapshot.list.id
+  const isNew = read(key) === null
+  if (write(key, snapshot) && isNew) notifySavedLists()
 }
 
 export function removeListSnapshot(userId: string, listId: string) {
   try {
     localStorage.removeItem(listPrefix(userId) + listId)
+    notifySavedLists()
   } catch {
     // Nothing was stored.
+  }
+}
+
+function notifySavedLists() {
+  for (const listener of savedListsListeners) listener()
+}
+
+export function subscribeToSavedLists(listener: () => void) {
+  savedListsListeners.add(listener)
+  return () => {
+    savedListsListeners.delete(listener)
   }
 }
 

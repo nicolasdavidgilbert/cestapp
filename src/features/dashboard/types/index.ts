@@ -183,6 +183,10 @@ export type CreateListModalProps = {
 
 export type DashboardListCardProps = {
   list: DashboardList
+  /** Kept on this device: opens without a connection. */
+  saved: boolean
+  /** No connection and not saved: it cannot be opened now. */
+  unavailable: boolean
 }
 
 export type DashboardTabDefinition = {

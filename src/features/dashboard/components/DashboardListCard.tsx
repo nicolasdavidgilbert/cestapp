@@ -2,12 +2,13 @@ import { memo } from 'react'
 import Link from 'next/link'
 import type { DashboardListCardProps } from '@/src/features/dashboard/types'
 
-export const DashboardListCard = memo(function DashboardListCard({ list }: DashboardListCardProps) {
-  return (
-    <Link
-      href={`/dashboard/${list.id}`}
-      className="group relative block overflow-hidden rounded-4xl border border-border bg-muted/20 p-6 backdrop-blur-sm transition-all hover:bg-muted/40 hover:-translate-y-1 active:scale-[0.98]"
-    >
+const CARD_CLASS = 'relative block overflow-hidden rounded-4xl border border-border bg-muted/20 p-6 backdrop-blur-sm transition-all'
+const SAVED_ICON = 'M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z'
+const NOT_SAVED_ICON = 'M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636'
+
+export const DashboardListCard = memo(function DashboardListCard({ list, saved, unavailable }: DashboardListCardProps) {
+  const content = (
+    <>
       <div className="flex items-start justify-between gap-4">
         <div className="space-y-1">
           <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-secondary/70">Lista de compra</p>
@@ -36,6 +37,27 @@ export const DashboardListCard = memo(function DashboardListCard({ list }: Dashb
           </svg>
         </div>
       </div>
+
+      <p className={`mt-3 flex items-center gap-1.5 text-xs font-medium ${saved ? 'text-primary' : 'text-muted-foreground'}`}>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="h-4 w-4 shrink-0" aria-hidden="true">
+          <path strokeLinecap="round" strokeLinejoin="round" d={saved ? SAVED_ICON : NOT_SAVED_ICON} />
+        </svg>
+        {saved ? 'Disponible sin conexión' : 'Solo con conexión'}
+      </p>
+    </>
+  )
+
+  if (unavailable) {
+    return (
+      <div aria-disabled="true" className={`${CARD_CLASS} cursor-not-allowed opacity-45 grayscale`}>
+        {content}
+      </div>
+    )
+  }
+
+  return (
+    <Link href={`/dashboard/${list.id}`} className={`${CARD_CLASS} group hover:bg-muted/40 hover:-translate-y-1 active:scale-[0.98]`}>
+      {content}
     </Link>
   )
 })
