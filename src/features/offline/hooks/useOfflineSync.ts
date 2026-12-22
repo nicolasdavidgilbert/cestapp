@@ -3,8 +3,8 @@
 import { useEffect } from 'react'
 import { getCurrentAccessToken } from '@/src/services/supabase'
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from '@/src/services/supabaseConfig'
-import { isReachable, setReachable, subscribeToConnectivity, trackedFetch } from '@/src/features/offline/services/connectivity'
-import { flushPendingOps, getSyncStatus, requestSyncReload, startSync, updateSyncStatus } from '@/src/features/offline/services/syncEngine'
+import { isReachable, noteOffline, setReachable, subscribeToConnectivity, trackedFetch } from '@/src/features/offline/services/connectivity'
+import { flushPendingOps, getSyncStatus, requestSyncReload, startSync, subscribeToSyncStatus, updateSyncStatus } from '@/src/features/offline/services/syncEngine'
 import type { RefreshResult } from '@/src/types/auth'
 
 const PROBE_INTERVAL_MS = 5_000
@@ -82,6 +82,21 @@ export function useOfflineSync({ userId, refreshSession }: { userId?: string; re
       document.removeEventListener('visibilitychange', onVisible)
     }
   }, [refreshSession, userId])
+
+  // With no connection the next page and the service worker do not wait for a dead signal.
+  useEffect(() => {
+    if (!userId) return
+    let told: boolean | undefined
+    const tell = () => {
+      const { offline } = getSyncStatus()
+      if (told === offline) return
+      told = offline
+      noteOffline(offline)
+      navigator.serviceWorker?.controller?.postMessage(offline ? 'offline' : 'online')
+    }
+    tell()
+    return subscribeToSyncStatus(tell)
+  }, [userId])
 
   // The pages themselves, saved on the device so the app opens with no network.
   useEffect(() => {

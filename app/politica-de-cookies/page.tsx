@@ -74,6 +74,12 @@ const storageRows = [
     'Los cambios, hasta que se envían; todo, hasta que cierres sesión',
   ],
   [
+    <code key="name">cesta_was_offline</code>,
+    'Recuerda que no hay conexión, para abrir la siguiente pantalla sin esperar. Sin datos personales.',
+    'sessionStorage',
+    'Hasta recuperar la conexión o cerrar la aplicación',
+  ],
+  [
     <code key="name">cesta-pages, cesta-files</code>,
     'Páginas y archivos de la propia app, sin datos personales, para que se abra sin conexión (service worker).',
     'Caché del navegador (Cache Storage)',

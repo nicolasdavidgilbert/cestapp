@@ -110,8 +110,9 @@ async function savedPage(url) {
 
 async function openPage(request, url) {
   const saved = await savedPage(url)
-  // Inside the app the front page only leads to /dashboard: no need to wait for it.
-  if (saved && url.pathname === '/') return saved
+  // What is saved opens at once, whatever the signal: it has no personal data and
+  // each opening downloads the current version for the next one.
+  if (saved && url.pathname !== '/sign-in') return saved
   const controller = new AbortController()
   const timer = saved && setTimeout(() => controller.abort(), PAGE_TIMEOUT_MS)
   try {
@@ -123,8 +124,13 @@ async function openPage(request, url) {
   }
 }
 
+// Told by the app, which knows if the backend answers. If this worker restarts
+// it is forgotten, and then the time limit below decides.
+let offline = false
+
 /** Moving inside the app. On failure Next.js opens the page itself, and `openPage` answers. */
 async function openInApp(request) {
+  if (offline) return Response.error()
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), PAGE_TIMEOUT_MS)
   try {
@@ -154,6 +160,7 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('message', (event) => {
   if (event.data === 'save-pages') event.waitUntil(savePagesOnce().catch(() => undefined))
+  if (event.data === 'offline' || event.data === 'online') offline = event.data === 'offline'
 })
 
 self.addEventListener('fetch', (event) => {

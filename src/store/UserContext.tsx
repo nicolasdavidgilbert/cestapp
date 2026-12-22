@@ -40,12 +40,13 @@ import {
 } from '@/src/features/auth/services/webAuthService'
 import { clearOfflineData, forgetOfflineUser, readOfflineUser, saveOfflineUser } from '@/src/features/offline/services/offlineStorage'
 import { cancelListDownloads } from '@/src/features/offline/services/listDownloads'
+import { wasOfflineOnLastPage } from '@/src/features/offline/services/connectivity'
 import { useOfflineSync } from '@/src/features/offline/hooks/useOfflineSync'
 import { SyncStatusPill } from '@/src/features/offline/components/SyncStatusPill'
 import { THEME_PREFERENCE_STORAGE_KEY, applyThemePreference, resolveThemePreference } from '@/src/features/auth/services/themePreference'
 
 // How long to wait for the session before opening with the saved user.
-const SESSION_WAIT_MS = 2_500
+const SESSION_WAIT_MS = 800
 
 const UserContext = createContext<UserContextType | null>(null)
 
@@ -223,7 +224,7 @@ export function UserProvider({ children }: UserProviderProps) {
 
   useEffect(() => {
     queueMicrotask(() => void checkUser())
-    const timer = window.setTimeout(openWithSavedUser, navigator.onLine === false ? 0 : SESSION_WAIT_MS)
+    const timer = window.setTimeout(openWithSavedUser, wasOfflineOnLastPage() ? 0 : SESSION_WAIT_MS)
     return () => window.clearTimeout(timer)
   }, [checkUser, openWithSavedUser])
 

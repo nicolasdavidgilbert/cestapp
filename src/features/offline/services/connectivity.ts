@@ -10,6 +10,7 @@ const listeners = new Set<Listener>()
 
 const READ_TIMEOUT_MS = 10_000
 const READ_RETRY_DELAY_MS = 400
+const OFFLINE_NOTE_KEY = 'cesta_was_offline'
 const OFFLINE_ERROR_NAME = 'Sin conexión'
 
 export function isReachable() {
@@ -20,6 +21,24 @@ export function setReachable(next: boolean) {
   if (reachable === next) return
   reachable = next
   for (const listener of listeners) listener()
+}
+
+/** Remembers it for the next page of this visit, which then does not wait for the network again. */
+export function noteOffline(offline: boolean) {
+  try {
+    if (offline) sessionStorage.setItem(OFFLINE_NOTE_KEY, '1')
+    else sessionStorage.removeItem(OFFLINE_NOTE_KEY)
+  } catch {
+    // It only saves a short wait.
+  }
+}
+
+export function wasOfflineOnLastPage() {
+  try {
+    return navigator.onLine === false || sessionStorage.getItem(OFFLINE_NOTE_KEY) === '1'
+  } catch {
+    return navigator.onLine === false
+  }
 }
 
 export function subscribeToConnectivity(listener: Listener) {

@@ -31,8 +31,8 @@ export function SyncStatusPill() {
         : ''
   if (!message) return null
 
-  // "Enviando" waits a moment: with a good connection it is over before being read.
-  const delayed = !notice && !offline
+  // They wait a moment: with a good connection it is over before being read.
+  const delayed = !notice
   return (
     <div
       role="status"
