@@ -3,6 +3,7 @@ import { Geist } from "next/font/google";
 import "./globals.css";
 import { UserProvider } from "@/src/store/UserContext";
 import { MeshBackground } from "@/src/features/auth/components/MeshBackground";
+import { HistoryTransition } from "@/src/components/atoms/HistoryTransition";
 import { SystemBarsBlur } from "@/src/components/atoms/SystemBarsBlur";
 import { THEME_SCRIPT } from "@/src/features/auth/services/themeScript";
 import { SERVICE_URL } from "@/src/features/legal/legalConfig";
@@ -60,6 +61,7 @@ export default function RootLayout({
           <div className="relative z-10 w-full overflow-x-clip pt-(--safe-top) pr-(--safe-right) pb-(--safe-bottom) pl-(--safe-left)">
             {children}
             <SystemBarsBlur />
+            <HistoryTransition />
           </div>
         </UserProvider>
       </body>
