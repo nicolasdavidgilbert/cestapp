@@ -1,4 +1,4 @@
-import type { ProductSummary } from '@/src/types/product'
+import type { ProductRecord, ProductSummary } from '@/src/types/product'
 import type { ListItem, ShoppingList } from '@/src/features/dashboard/types'
 
 /**
@@ -7,6 +7,8 @@ import type { ListItem, ShoppingList } from '@/src/features/dashboard/types'
  * change twice is harmless.
  */
 export type ItemChange =
+  /** A new product of the user's catalogue. It belongs to no list: `listId` is empty. */
+  | { type: 'product'; product: ProductRecord }
   | { type: 'add'; product: ProductSummary }
   | { type: 'checked'; checked: boolean }
   | { type: 'quantity'; quantity: number }

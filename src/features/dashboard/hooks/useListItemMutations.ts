@@ -4,7 +4,7 @@ import type { Dispatch, SetStateAction } from 'react'
 import type { ListItem } from '@/src/features/dashboard/types'
 import type { ProductSummary } from '@/src/types/product'
 import type { ItemChange } from '@/src/features/offline/types'
-import { OPTIMISTIC_ID_PREFIX } from '@/src/utils/productValues'
+import { createProductRecord } from '@/src/utils/productValues'
 import { applyPriceToItems, applyPriceToProducts } from '@/src/features/offline/services/pendingOps'
 import { enqueueItemChange } from '@/src/features/offline/services/syncEngine'
 
@@ -37,8 +37,6 @@ export function useListItemMutations({
   showSuccess,
 }: UseListItemMutationsOptions) {
   const saveChange = (item: Pick<ListItem, 'id' | 'product_id'>, change: ItemChange) => {
-    // Being created by the server right now: it has no real id yet.
-    if (item.id.startsWith(OPTIMISTIC_ID_PREFIX)) return false
     setError('')
     const saved = enqueueItemChange({ ...change, listId, itemId: item.id, productId: item.product_id })
     if (!saved) setError('No se pudo guardar el cambio: no queda espacio en este dispositivo.')
@@ -72,18 +70,36 @@ export function useListItemMutations({
       title: 'Producto',
       current_price: null,
     }
+    if (addNewItem(product)) showSuccess('Producto añadido')
+  }
+
+  function addNewItem(product: ProductSummary) {
     const item: ListItem = {
       id: crypto.randomUUID(),
       list_id: listId,
-      product_id: productId,
+      product_id: product.id,
       quantity: 1,
       checked: false,
       created_at: new Date().toISOString(),
       product,
     }
-    if (!saveChange(item, { type: 'add', product })) return
+    if (!saveChange(item, { type: 'add', product })) return false
     setItems((current) => [item, ...current])
-    showSuccess('Producto añadido')
+    return true
+  }
+
+  /** Creates the product, which is sent before anything else, and adds it to the list. */
+  function createProduct(title: string, description: string | null, price: number | null) {
+    const record = createProductRecord(title, description, price)
+    setError('')
+    if (!enqueueItemChange({ type: 'product', product: record, listId: '', itemId: record.id, productId: record.id })) {
+      setError('No se pudo guardar el producto: no queda espacio en este dispositivo.')
+      return false
+    }
+    const product: ProductSummary = { id: record.id, title, current_price: price }
+    setProducts((current) => [product, ...current])
+    if (addNewItem(product)) showSuccess('Producto añadido')
+    return true
   }
 
   function toggleChecked(item: ListItem) {
@@ -132,6 +148,7 @@ export function useListItemMutations({
 
   return {
     addExistingProduct,
+    createProduct,
     removeCheckedItems,
     removeItem,
     toggleChecked,

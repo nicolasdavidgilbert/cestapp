@@ -1,11 +1,12 @@
 import { getCurrentAccessToken, getSupabaseClient } from '@/src/services/supabase'
 import type { ListItem } from '@/src/features/dashboard/types'
 import { setProductPrice } from '@/src/features/dashboard/services/listDetailService'
+import { insertProduct, insertStartingPrice } from '@/src/features/products/services/productsService'
 import { getListChannel, publishRealtimeEvent } from '@/src/features/dashboard/services/realtimeService'
 import type { NewPendingOp, PendingOp } from '@/src/features/offline/types'
 import { isOfflineError, isReachable, subscribeToConnectivity } from '@/src/features/offline/services/connectivity'
-import { applyPendingOps, mergePendingOp } from '@/src/features/offline/services/pendingOps'
-import { readListSnapshot, readOutbox, restoreOutbox, savedListIds, writeListSnapshot, writeOutbox } from '@/src/features/offline/services/offlineStorage'
+import { applyPendingOps, applyPendingProducts, countPendingChanges, mergePendingOp, nextPendingOp } from '@/src/features/offline/services/pendingOps'
+import { readListSnapshot, readOutbox, restoreOutbox, savedListIds, updateSavedProducts, writeListSnapshot, writeOutbox } from '@/src/features/offline/services/offlineStorage'
 
 export type SyncStatus = {
   offline: boolean
@@ -57,7 +58,7 @@ function refreshStatus() {
   setStatus({
     // Without a token the data cannot be read either, whatever the network says.
     offline: Boolean(userId) && (!isReachable() || !getCurrentAccessToken()),
-    pending: userId ? readOutbox(userId).length : 0,
+    pending: userId ? countPendingChanges(readOutbox(userId)) : 0,
   })
 }
 
@@ -117,11 +118,11 @@ export function enqueueItemChange(change: NewPendingOp) {
   return true
 }
 
-/** Local changes a load that started at `since` may not include. Prices are shared by all the lists. */
-export function localOpsSince(listId: string, since: number) {
+/** Local changes a load that started at `since` may not include. Products and prices are shared by all the lists. */
+export function localOpsSince(listId: string | null, since: number) {
   if (!userId) return []
   return [...confirmed.filter((entry) => entry.at >= since).map((entry) => entry.op), ...readOutbox(userId)].filter(
-    (op) => op.listId === listId || op.type === 'price'
+    (op) => op.listId === listId || op.type === 'price' || op.type === 'product'
   )
 }
 
@@ -134,6 +135,21 @@ function classifyError(error: { message?: string; code?: string }, httpStatus: n
 async function sendOp(op: PendingOp): Promise<SendResult> {
   const items = () => getSupabaseClient().from('shopping_list_items')
   const signal = AbortSignal.timeout(SEND_TIMEOUT_MS)
+
+  if (op.type === 'product') {
+    // The id is made on this device, so sending it again finds our own product.
+    const { error, status: httpStatus } = await insertProduct(op.product).abortSignal(signal)
+    if (error && error.code !== '23505') return classifyError(error, httpStatus)
+    if (op.product.current_price !== null) {
+      const history = await insertStartingPrice(op.productId, op.product.current_price).abortSignal(signal)
+      if (history.error && history.error.code !== '23505') {
+        const failure = classifyError(history.error, history.status)
+        // The product is saved: a refused history entry must not undo it.
+        if (failure.kind !== 'refused') return failure
+      }
+    }
+    return { kind: 'done' }
+  }
 
   if (op.type === 'add') {
     const { data, error, status: httpStatus } = await items()
@@ -169,6 +185,8 @@ async function sendOp(op: PendingOp): Promise<SendResult> {
 
 /** Tells the other members, in order and without holding up the queue. */
 function publishOp(op: PendingOp, senderId: string, item?: ListItem) {
+  // A product is only the user's until it is added to a list.
+  if (op.type === 'product') return
   const base = { list_id: op.listId, user_id: senderId, item_id: op.itemId, product_id: op.productId, timestamp: new Date().toISOString() }
   const payload =
     op.type === 'add'
@@ -184,6 +202,8 @@ function publishOp(op: PendingOp, senderId: string, item?: ListItem) {
 }
 
 function applyToSnapshot(owner: string, op: PendingOp) {
+  if (op.type === 'product' || op.type === 'price') updateSavedProducts(owner, (products) => applyPendingProducts(products, [op]))
+  if (op.type === 'product') return
   for (const listId of op.type === 'price' ? savedListIds(owner) : [op.listId]) {
     const snapshot = readListSnapshot(owner, listId)
     if (snapshot) writeListSnapshot(owner, { ...snapshot, items: applyPendingOps(snapshot.items, [op]) })
@@ -201,7 +221,7 @@ async function sendQueue(owner: string) {
   let needsReload = false
 
   while (userId === owner && isReachable() && getCurrentAccessToken()) {
-    const op = readOutbox(owner)[0]
+    const op = nextPendingOp(readOutbox(owner))
     if (!op) break
 
     // Noted before sending: if the app dies now, the server may already have it.
@@ -231,6 +251,8 @@ async function sendQueue(owner: string) {
       queue = queue.map((queued) => (queued.itemId === op.itemId ? { ...queued, itemId: result.itemId } : queued))
     }
     if (result.kind === 'refused' && op.type === 'add') queue = queue.filter((queued) => queued.itemId !== op.itemId || queued.type === 'price')
+    // Nothing else of a product that could not be created can work.
+    if (result.kind === 'refused' && op.type === 'product') queue = queue.filter((queued) => queued.productId !== op.productId)
     writeOutbox(owner, queue)
 
     if (result.kind === 'done') {
@@ -240,7 +262,12 @@ async function sendQueue(owner: string) {
       publishOp(op, owner, result.item)
     } else {
       needsReload = true
-      if (result.kind === 'refused') setStatus({ notice: 'Un cambio no se pudo guardar: ya no tienes acceso a la lista o el producto no existe.' })
+      if (result.kind === 'refused') setStatus({
+          notice:
+            op.type === 'product'
+              ? `No se pudo crear «${op.product.title}».`
+              : 'Un cambio no se pudo guardar: ya no tienes acceso a la lista o el producto no existe.',
+        })
     }
     refreshStatus()
   }
@@ -248,7 +275,7 @@ async function sendQueue(owner: string) {
   if (needsReload && userId === owner) requestSyncReload()
 }
 
-/** Sends the waiting changes, in order. Only one run at a time, also across tabs. */
+/** Sends the waiting changes: new products first, the rest in order. Only one run at a time, also across tabs. */
 export async function flushPendingOps() {
   if (running) {
     runAgain = true

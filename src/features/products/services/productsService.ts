@@ -17,12 +17,14 @@ export function fetchProductPriceHistory(productId: string) {
     .order('created_at', { ascending: false })
 }
 
-export function insertProduct(title: string, description: string | null, price: number | null) {
-  return getSupabaseClient()
-    .from('products')
-    .insert([{ title, description, current_price: price }])
-    .select('*')
-    .single()
+/** With the id made on the device, so sending it twice does not create it twice. */
+export function insertProduct({ id, title, description, current_price }: ProductRecord) {
+  return getSupabaseClient().from('products').insert([{ id, title, description, current_price }])
+}
+
+/** First price of a new product. It takes the product's id, for the same reason. */
+export function insertStartingPrice(productId: string, price: number) {
+  return getSupabaseClient().from('price_history').insert([{ id: productId, product_id: productId, price }])
 }
 
 export function updateProductDetails(productId: string, title: string, description: string | null) {

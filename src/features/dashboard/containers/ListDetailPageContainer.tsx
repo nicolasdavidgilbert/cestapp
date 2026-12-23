@@ -23,15 +23,14 @@ import { useUndoToast } from '@/src/hooks/useUndoToast'
 import { ProtectedPageLoader } from '@/src/components/atoms/AsyncPageState'
 import { useProtectedUser } from '@/src/hooks/useProtectedUser'
 import { useTimedValue } from '@/src/hooks/useTimedValue'
-import type { CreatedListProduct, DashboardTab, DashboardTabDefinition, InviteExpiryOption, InviteLink, ListChangedRealtimePayload, ListItem, RealtimeEventPayload, ShareByEmailResult, ShoppingList, ShoppingListShare } from '@/src/features/dashboard/types'
-import type { ProductSummary } from '@/src/types/product'
+import type { DashboardTab, DashboardTabDefinition, InviteExpiryOption, InviteLink, ListChangedRealtimePayload, ListItem, RealtimeEventPayload, ShareByEmailResult, ShoppingList, ShoppingListShare } from '@/src/features/dashboard/types'
 import { getListChannel } from '@/src/features/dashboard/services/realtimeService'
-import { OPTIMISTIC_ID_PREFIX, createOptimisticId, parseOptionalPrice } from '@/src/utils/productValues'
+import { parseOptionalPrice } from '@/src/utils/productValues'
 import { firstRpcRow } from '@/src/utils/rpc'
 import { isOfflineError } from '@/src/features/offline/services/connectivity'
 import { applyPendingOps, applyPriceToItems, applyPriceToProducts } from '@/src/features/offline/services/pendingOps'
 import { localOpsSince } from '@/src/features/offline/services/syncEngine'
-import { createInviteLinkRecord, createProductForList, reorderListItems, deleteListShare, deleteShoppingList, fetchListItemByProduct, fetchListProductSummary, formatInviteStatus, getInviteExpiryDate, inviteExpiryOptions, publishListRealtimeEvent, publishUserListsRealtimeEvent, revokeInviteLinkRecord, shareListWithEmail, updateShoppingListName } from '@/src/features/dashboard/services/listDetailService'
+import { createInviteLinkRecord, reorderListItems, deleteListShare, deleteShoppingList, formatInviteStatus, getInviteExpiryDate, inviteExpiryOptions, publishListRealtimeEvent, publishUserListsRealtimeEvent, revokeInviteLinkRecord, shareListWithEmail, updateShoppingListName } from '@/src/features/dashboard/services/listDetailService'
 
 
 export default function ListDetailPage() {
@@ -66,7 +65,6 @@ export default function ListDetailPage() {
   // The press turned into a drag: the detail closes with its animation.
   const dismissItemDetail = useCallback(() => setItemDetail((current) => current && { ...current, dismissed: true }), [])
   const [newProduct, setNewProduct] = useState({ title: '', description: '', price: '' })
-  const [creatingProduct, setCreatingProduct] = useState(false)
   // "Compartir" in the dashboard's quick actions links here with #gestion.
   // Read on the client only; the page shows a loader until the user is known.
   const [activeTab, setActiveTab] = useState<DashboardTab>(() =>
@@ -109,6 +107,7 @@ export default function ListDetailPage() {
 
   const {
     addExistingProduct,
+    createProduct,
     removeCheckedItems,
     removeItem,
     toggleChecked,
@@ -409,119 +408,31 @@ export default function ListDetailPage() {
     setRemovingMemberId(null)
   }
 
-  async function createProductWithValues(titleInput: string, descriptionInput: string, priceInput: string) {
+  function createProductWithValues(titleInput: string, descriptionInput: string, priceInput: string) {
     const title = titleInput.trim()
     if (!title) return
 
-    const description = descriptionInput.trim() || null
     const price = parseOptionalPrice(priceInput)
     if (price === undefined) {
       setError('Introduce un precio válido.')
       return
     }
-    const optimisticProductId = createOptimisticId('optimistic-product')
-    const optimisticItemId = createOptimisticId('optimistic-item')
-    const optimisticProduct: ProductSummary = {
-      id: optimisticProductId,
-      title,
-      current_price: price,
-    }
-    const optimisticItem: ListItem = {
-      id: optimisticItemId,
-      list_id: listId,
-      product_id: optimisticProductId,
-      quantity: 1,
-      checked: false,
-      product: optimisticProduct,
-    }
+    if (!createProduct(title, descriptionInput.trim() || null, price)) return
 
-    setCreatingProduct(true)
-    setError('')
-    setItems((current) => [optimisticItem, ...current])
-    setProducts((current) => [optimisticProduct, ...current])
     setNewProduct({ title: '', description: '', price: '' })
     setQuickProductPrice('')
     setProductSearch('')
     setShowAddProduct(false)
-    showSuccess('Producto añadido')
-
-    const { data, error } = await createProductForList(listId, title, description, price)
-
-    if (error) {
-      setItems((current) => current.filter((item) => item.id !== optimisticItemId))
-      setProducts((current) => current.filter((product) => product.id !== optimisticProductId))
-      setError(error.message)
-      setCreatingProduct(false)
-      return
-    }
-
-    const created = firstRpcRow<CreatedListProduct>(data)
-    if (!created) {
-      setItems((current) => current.filter((item) => item.id !== optimisticItemId))
-      setProducts((current) => current.filter((product) => product.id !== optimisticProductId))
-      setError('No se pudo crear el producto.')
-      setCreatingProduct(false)
-      return
-    }
-
-    const [productRes, itemRes] = await Promise.all([
-      fetchListProductSummary(created.created_id),
-      fetchListItemByProduct(listId, created.created_id),
-    ])
-
-    const nextProduct: ProductSummary =
-      !productRes.error && productRes.data
-        ? (productRes.data as ProductSummary)
-        : {
-            id: created.created_id,
-            title: created.title,
-            current_price: created.current_price,
-          }
-
-    setProducts((current) =>
-      current.map((product) => (product.id === optimisticProductId ? nextProduct : product))
-    )
-
-    const syncedProductItem = !itemRes.error && itemRes.data
-      ? ({ ...(itemRes.data as ListItem), product: nextProduct } as ListItem)
-      : null
-
-    if (syncedProductItem) {
-      const nextItem = itemRes.data as ListItem
-      setItems((current) =>
-        current.map((item) =>
-          item.id === optimisticItemId
-            ? {
-                ...nextItem,
-                product: nextProduct,
-              }
-            : item
-        )
-      )
-    } else {
-      await loadData()
-    }
-
-    await publishListEvent('list_changed', {
-      action: 'product_created',
-      item: syncedProductItem,
-      product: nextProduct,
-      product_id: created.created_id,
-    })
-    await publishUserListsEvent(user!.id, 'updated')
-    const memberIds = members.map((member) => member.user_id)
-    await Promise.all(memberIds.map((memberId) => publishUserListsEvent(memberId, 'updated')))
-    setCreatingProduct(false)
   }
 
-  async function createAndAddProduct(e: React.FormEvent) {
+  function createAndAddProduct(e: React.FormEvent) {
     e.preventDefault()
-    await createProductWithValues(newProduct.title, newProduct.description, newProduct.price)
+    createProductWithValues(newProduct.title, newProduct.description, newProduct.price)
   }
 
-  async function createMissingProduct(e: React.FormEvent) {
+  function createMissingProduct(e: React.FormEvent) {
     e.preventDefault()
-    await createProductWithValues(productSearch, '', quickProductPrice)
+    createProductWithValues(productSearch, '', quickProductPrice)
   }
 
   async function deleteList() {
@@ -804,7 +715,7 @@ export default function ListDetailPage() {
                         <div key={id} ref={pendingSortable.getItemRef(id)}>
                         <PendingListItemRow
                           item={item}
-                          updating={item.id.startsWith(OPTIMISTIC_ID_PREFIX)}
+                          updating={false}
                           onToggleChecked={(nextItem) => toggleChecked(nextItem)}
                           onUpdateQuantity={(nextItem, delta) => updateQuantity(nextItem, delta)}
                           onRemove={(itemId) => removeItem(itemId)}
@@ -854,7 +765,7 @@ export default function ListDetailPage() {
                         <div key={id} ref={checkedSortable.getItemRef(id)}>
                         <CheckedListItemRow
                           item={item}
-                          updating={item.id.startsWith(OPTIMISTIC_ID_PREFIX)}
+                          updating={false}
                           onToggleChecked={(nextItem) => toggleChecked(nextItem)}
                           onSwipeToggle={swipeToggleItem}
                           onSwipeRemove={swipeRemoveItem}
@@ -1090,7 +1001,6 @@ export default function ListDetailPage() {
         setQuickProductPrice={setQuickProductPrice}
         newProduct={newProduct}
         setNewProduct={setNewProduct}
-        creatingProduct={creatingProduct}
         onClose={() => setShowAddProduct(false)}
         onAddExistingProduct={(productId) => addExistingProduct(productId)}
         onCreateMissingProduct={createMissingProduct}
@@ -1103,7 +1013,7 @@ export default function ListDetailPage() {
           item={detailItem}
           origin={itemDetail.origin}
           onClose={closeItemDetail}
-          onChangePrice={detailItem.id.startsWith(OPTIMISTIC_ID_PREFIX) ? undefined : updatePrice}
+          onChangePrice={updatePrice}
           dismissed={itemDetail.dismissed}
         />
       )}

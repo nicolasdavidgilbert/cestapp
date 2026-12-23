@@ -113,19 +113,6 @@ export function deleteListShare(shareId: string) {
   return getSupabaseClient().from('list_shares').delete().eq('id', shareId)
 }
 
-export function createProductForList(listId: string, title: string, description: string | null, price: number | null) {
-  return getSupabaseClient().rpc('create_product_for_list', {
-    target_list_id: listId,
-    product_title: title,
-    product_description: description,
-    product_price: price,
-  })
-}
-
-export function fetchListProductSummary(productId: string) {
-  return getSupabaseClient().from('products').select('id, title, current_price').eq('id', productId).single()
-}
-
 /** Changes the price of a product of the list, also if another member created it. */
 export function setProductPrice(listId: string, productId: string, price: number) {
   return getSupabaseClient().rpc('set_product_price', {
@@ -149,15 +136,6 @@ export function reorderListItems(listId: string, orderedItemIds: string[]) {
  */
 export function fetchProductDescription(productId: string) {
   return getSupabaseClient().from('products').select('description').eq('id', productId).maybeSingle()
-}
-
-export function fetchListItemByProduct(listId: string, productId: string) {
-  return getSupabaseClient()
-    .from('shopping_list_items')
-    .select('*')
-    .eq('list_id', listId)
-    .eq('product_id', productId)
-    .single()
 }
 
 export function deleteShoppingList(listId: string) {

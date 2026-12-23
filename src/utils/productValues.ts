@@ -1,3 +1,5 @@
+import type { ProductRecord } from '@/src/types/product'
+
 export function formatPrice(value: number) {
   return `${value.toFixed(2)} EUR`
 }
@@ -25,14 +27,8 @@ export function parseShoppingPrice(value: string): number | undefined {
   return rounded <= MAX_PRICE ? rounded : undefined
 }
 
-/** Items shown before the server has created them; never saved on the device. */
-export const OPTIMISTIC_ID_PREFIX = 'optimistic-'
-
-export function createOptimisticId(prefix: string) {
-  const suffix =
-    typeof globalThis.crypto?.randomUUID === 'function'
-      ? globalThis.crypto.randomUUID()
-      : Date.now() + '-' + Math.random().toString(36).slice(2, 10)
-
-  return prefix + '-' + suffix
+/** A new product, complete from the start: the server keeps this id. */
+export function createProductRecord(title: string, description: string | null, price: number | null): ProductRecord {
+  const now = new Date().toISOString()
+  return { id: crypto.randomUUID(), title, description, current_price: price, created_at: now, updated_at: now }
 }

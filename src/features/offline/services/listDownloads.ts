@@ -4,7 +4,7 @@ import { fetchProductsByUser } from '@/src/features/products/services/productsSe
 import { PRODUCTS_CACHE_LEGACY_KEY, PRODUCTS_CACHE_PREFIX, writeLocalCache } from '@/src/utils/localCache'
 import { fetchListItems, fetchVisibleListProducts } from '@/src/features/dashboard/services/listDetailService'
 import { removeListSnapshot, savedListIds, writeListSnapshot, writeProducts } from '@/src/features/offline/services/offlineStorage'
-import { applyPendingOps } from '@/src/features/offline/services/pendingOps'
+import { applyPendingOps, applyPendingProducts } from '@/src/features/offline/services/pendingOps'
 import { localOpsSince } from '@/src/features/offline/services/syncEngine'
 
 const MIN_GAP_MS = 2 * 60 * 1000
@@ -45,10 +45,11 @@ export async function downloadLists(userId: string, lists: ShoppingList[]) {
       if (!(await downloadList(userId, list, isCurrent))) complete = false
     }
   }
+  const startedAt = Date.now()
   const products = fetchProductsByUser(userId).then(({ data, error }) => {
     if (error) complete = false
     if (error || !isCurrent()) return
-    const records = data as ProductRecord[]
+    const records = applyPendingProducts(data as ProductRecord[], localOpsSince(null, startedAt))
     writeLocalCache(PRODUCTS_CACHE_PREFIX + userId, records, PRODUCTS_CACHE_LEGACY_KEY)
     const summaries = records.map(({ id, title, current_price }) => ({ id, title, current_price }))
     writeProducts(userId, summaries.sort((a, b) => a.title.localeCompare(b.title, 'es')))

@@ -1,7 +1,7 @@
 import type { User } from '@/src/types/auth'
 import type { ProductRecord, ProductSummary } from '@/src/types/product'
 import { backUpOutbox, deleteOutboxBackup, readOutboxBackup, type StoredOutbox } from '@/src/features/offline/services/outboxBackup'
-import { PRODUCTS_CACHE_LEGACY_KEY, PRODUCTS_CACHE_PREFIX, readLocalCache } from '@/src/utils/localCache'
+import { PRODUCTS_CACHE_LEGACY_KEY, PRODUCTS_CACHE_PREFIX, readLocalCache, writeLocalCache } from '@/src/utils/localCache'
 import type { ListSnapshot, PendingOp } from '@/src/features/offline/types'
 
 const PREFIX = 'cesta_offline_v1:'
@@ -112,12 +112,21 @@ export function readProducts(userId: string) {
 export function readProductDescription(productId: string) {
   const userId = readOfflineUser()?.id
   if (!userId) return undefined
+  for (const op of readOutbox(userId)) if (op.type === 'product' && op.productId === productId) return op.product.description
   const products = readLocalCache<ProductRecord[]>(PRODUCTS_CACHE_PREFIX + userId, PRODUCTS_CACHE_LEGACY_KEY)
   return products?.find((product) => product.id === productId)?.description
 }
 
 export function writeProducts(userId: string, products: ProductSummary[]) {
   write(productsKey(userId), products)
+}
+
+/** Changes both saved copies of the catalogue: the products page's and the one for adding to lists. */
+export function updateSavedProducts(userId: string, update: <T extends ProductSummary>(products: T[]) => T[]) {
+  const summaries = readProducts(userId)
+  if (summaries) writeProducts(userId, update(summaries))
+  const records = readLocalCache<ProductRecord[]>(PRODUCTS_CACHE_PREFIX + userId, PRODUCTS_CACHE_LEGACY_KEY)
+  if (records) writeLocalCache(PRODUCTS_CACHE_PREFIX + userId, update(records), PRODUCTS_CACHE_LEGACY_KEY)
 }
 
 export function readListSnapshot(userId: string, listId: string) {

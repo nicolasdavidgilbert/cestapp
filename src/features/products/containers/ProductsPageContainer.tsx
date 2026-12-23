@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import MobileDashboardNav from '@/src/layout/MobileDashboardNav'
 import { ProductCreateModal } from '@/src/features/products/components/ProductCreateModal'
@@ -13,12 +13,14 @@ import type { PriceHistory, ProductHistoryEditMap } from '@/src/features/product
 import type { ProductRecord } from '@/src/types/product'
 import type { CollectionLoadResult } from '@/src/types/collection'
 import { isAuthErrorMessage } from '@/src/utils/authErrors'
-import { deletePriceHistoryEntry, fetchProductPriceHistory, fetchProductsByUser, insertPriceHistory, insertProduct, reconcileProducts, updatePriceHistoryEntry, updateProductCurrentPrice, updateProductDetails } from '@/src/features/products/services/productsService'
+import { deletePriceHistoryEntry, fetchProductPriceHistory, fetchProductsByUser, insertPriceHistory, reconcileProducts, updatePriceHistoryEntry, updateProductCurrentPrice, updateProductDetails } from '@/src/features/products/services/productsService'
+import { applyPendingProducts } from '@/src/features/offline/services/pendingOps'
+import { enqueueItemChange, localOpsSince } from '@/src/features/offline/services/syncEngine'
 import { useProductsDerivedState } from '@/src/features/products/hooks/useProductsDerivedState'
 import { useCachedCollection } from '@/src/hooks/useCachedCollection'
 import { PRODUCTS_CACHE_LEGACY_KEY, PRODUCTS_CACHE_PREFIX } from '@/src/utils/localCache'
 import { useProtectedUser } from '@/src/hooks/useProtectedUser'
-import { createOptimisticId, parseOptionalPrice, parseRequiredPrice } from '@/src/utils/productValues'
+import { createProductRecord, parseOptionalPrice, parseRequiredPrice } from '@/src/utils/productValues'
 
 const PRODUCTS_MIN_REFETCH_GAP_MS = 8 * 1000
 
@@ -27,7 +29,6 @@ export default function ProductsPage() {
   const { user, loading: authLoading, refreshUser } = useProtectedUser()
   const [search, setSearch] = useState('')
   const [newProduct, setNewProduct] = useState({ title: '', description: '', price: '' })
-  const [creating, setCreating] = useState(false)
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [selectedProduct, setSelectedProduct] = useState<ProductRecord | null>(null)
   const [showEditor, setShowEditor] = useState(false)
@@ -40,8 +41,9 @@ export default function ProductsPage() {
   const [deletingHistoryId, setDeletingHistoryId] = useState<string | null>(null)
   const [addingHistory, setAddingHistory] = useState(false)
   const fetchProductCollection = useCallback(async (userId: string): Promise<CollectionLoadResult<ProductRecord>> => {
+    const startedAt = Date.now()
     const { data, error } = await fetchProductsByUser(userId)
-    return { data: data || undefined, error: error || undefined }
+    return { data: data ? applyPendingProducts(data as ProductRecord[], localOpsSince(null, startedAt)) : undefined, error: error || undefined }
   }, [])
 
   const {
@@ -59,6 +61,11 @@ export default function ProductsPage() {
     reconcile: reconcileProducts,
     refreshUser,
   })
+
+  // Products and prices saved on this device, also from a list, and not sent yet.
+  useEffect(() => {
+    if (user?.id) setProducts((current) => applyPendingProducts(current, localOpsSince(null, Infinity)))
+  }, [setProducts, user?.id])
 
   const loadHistory = useCallback(async (productId: string) => {
     const { data, error } = await fetchProductPriceHistory(productId)
@@ -80,54 +87,26 @@ export default function ProductsPage() {
     )
   }, [setError])
 
-  async function createProduct(e: React.FormEvent) {
+  function createProduct(e: React.FormEvent) {
     e.preventDefault()
-    if (!newProduct.title.trim() || !user) return
-
     const title = newProduct.title.trim()
-    const description = newProduct.description.trim() || null
+    if (!title || !user) return
+
     const price = parseOptionalPrice(newProduct.price)
     if (price === undefined) {
       setError('Introduce un precio válido.')
       return
     }
-    const optimisticId = createOptimisticId('optimistic-product')
-    const now = new Date().toISOString()
-    const optimisticProduct: ProductRecord = {
-      id: optimisticId,
-      title,
-      description,
-      current_price: price,
-      created_at: now,
-      updated_at: now,
-    }
 
-    setCreating(true)
+    const product = createProductRecord(title, newProduct.description.trim() || null, price)
     setError('')
-    setProducts((previous) => {
-      return [optimisticProduct, ...previous]
-    })
-    setNewProduct({ title: '', description: '', price: '' })
-    setShowCreateModal(false)
-    setCreating(false)
-
-    const { data, error: insertError } = await insertProduct(title, description, price)
-
-    if (insertError || !data) {
-      setProducts((previous) => {
-        return previous.filter((product) => product.id !== optimisticId)
-      })
-      setError(insertError?.message ?? 'No se pudo crear el producto.')
+    if (!enqueueItemChange({ type: 'product', product, listId: '', itemId: product.id, productId: product.id })) {
+      setError('No se pudo guardar el producto: no queda espacio en este dispositivo.')
       return
     }
-
-    if (price !== null) {
-      await insertPriceHistory(data.id, price)
-    }
-
-    setProducts((previous) => {
-      return previous.map((product) => (product.id === optimisticId ? data : product))
-    })
+    setProducts((previous) => [product, ...previous])
+    setNewProduct({ title: '', description: '', price: '' })
+    setShowCreateModal(false)
   }
 
   async function openProductEditor(product: ProductRecord) {
@@ -331,7 +310,6 @@ export default function ProductsPage() {
 
       <ProductCreateModal
         open={showCreateModal}
-        creating={creating}
         newProduct={newProduct}
         setNewProduct={setNewProduct}
         onClose={() => setShowCreateModal(false)}

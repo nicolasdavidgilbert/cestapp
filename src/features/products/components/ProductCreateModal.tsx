@@ -5,28 +5,22 @@ import type { ProductCreateModalProps } from '@/src/features/products/types'
 
 export function ProductCreateModal({
   open,
-  creating,
   newProduct,
   setNewProduct,
   onClose,
   onSubmit,
 }: ProductCreateModalProps) {
-  const closeIfIdle = () => {
-    if (!creating) onClose()
-  }
-
   return (
     <AppModal
       open={open}
-      onClose={closeIfIdle}
+      onClose={onClose}
       overlayClassName="items-end backdrop-blur-sm p-4 sm:items-center sm:p-6"
       panelClassName="w-full max-w-xl animate-in slide-in-from-bottom duration-300 rounded-[2.5rem] p-8"
     >
       <ModalHeader
         title="Nuevo Producto"
         subtitle="Añade tu producto al catálogo"
-        onClose={closeIfIdle}
-        closeDisabled={creating}
+        onClose={onClose}
         className="mb-8 border-0 bg-transparent p-0"
       />
 
@@ -41,8 +35,8 @@ export function ProductCreateModal({
           pricePlaceholder="0.00"
         />
 
-        <PrimaryButton type="submit" disabled={creating || !newProduct.title.trim()} className="mt-2 w-full">
-          {creating ? 'Creando producto...' : 'Crear producto'}
+        <PrimaryButton type="submit" disabled={!newProduct.title.trim()} className="mt-2 w-full">
+          Crear producto
         </PrimaryButton>
       </form>
     </AppModal>

@@ -78,12 +78,6 @@ export type InviteLink = {
   last_used_at: string | null
 }
 
-export type CreatedListProduct = {
-  created_id: string
-  title: string
-  current_price: number | null
-}
-
 export type ShareByEmailResult = {
   shared_user_id: string
   shared_email: string
@@ -116,7 +110,6 @@ export type AddProductModalProps = {
   setQuickProductPrice: (value: string) => void
   newProduct: NewProductDraft
   setNewProduct: Dispatch<SetStateAction<NewProductDraft>>
-  creatingProduct: boolean
   onClose: () => void
   onAddExistingProduct: (productId: string) => void
   onCreateMissingProduct: (event: FormEvent) => void

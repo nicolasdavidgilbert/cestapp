@@ -23,7 +23,6 @@ export type ProductCardProps = {
 
 export type ProductCreateModalProps = {
   open: boolean
-  creating: boolean
   newProduct: NewProductDraft
   setNewProduct: Dispatch<SetStateAction<NewProductDraft>>
   onClose: () => void

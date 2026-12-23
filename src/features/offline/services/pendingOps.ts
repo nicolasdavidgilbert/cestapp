@@ -9,13 +9,32 @@ export function applyPriceToItems(items: ListItem[], productId: string, price: n
   )
 }
 
-export function applyPriceToProducts(products: ProductSummary[], productId: string, price: number): ProductSummary[] {
+export function applyPriceToProducts<T extends ProductSummary>(products: T[], productId: string, price: number): T[] {
   return products.map((product) => (product.id === productId ? { ...product, current_price: price } : product))
 }
 
-/** The same as `applyPendingOps` for the catalogue, where only prices can change. */
-export function applyPendingPrices(products: ProductSummary[], ops: PendingOp[]): ProductSummary[] {
-  return ops.reduce((next, op) => (op.type === 'price' ? applyPriceToProducts(next, op.productId, op.price) : next), products)
+/** The same as `applyPendingOps` for the catalogue: new products and prices. Safe to repeat. */
+export function applyPendingProducts<T extends ProductSummary>(products: T[], ops: PendingOp[]): T[] {
+  return ops.reduce((next, op) => {
+    if (op.type === 'price') return applyPriceToProducts(next, op.productId, op.price)
+    if (op.type !== 'product' || next.some((product) => product.id === op.productId)) return next
+    // A full record, so it is valid for the catalogue and for the shorter summaries.
+    return [op.product as ProductSummary as T, ...next]
+  }, products)
+}
+
+/**
+ * New products go before anything else: they are what matters most to keep,
+ * and the rest (adding them to a list, their price) needs them to exist.
+ */
+export function nextPendingOp(queue: PendingOp[]): PendingOp | undefined {
+  return queue.find((op) => op.type === 'product') ?? queue[0]
+}
+
+/** Changes as the user made them: creating a product inside a list is one, not two. */
+export function countPendingChanges(queue: PendingOp[]) {
+  const added = new Set(queue.filter((op) => op.type === 'add').map((op) => op.productId))
+  return queue.filter((op) => op.type !== 'product' || !added.has(op.productId)).length
 }
 
 /** Shows the items as they will be once the changes reach the server. Safe to repeat. */

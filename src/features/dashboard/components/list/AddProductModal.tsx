@@ -14,7 +14,6 @@ export function AddProductModal({
   setQuickProductPrice,
   newProduct,
   setNewProduct,
-  creatingProduct,
   onClose,
   onAddExistingProduct,
   onCreateMissingProduct,
@@ -86,10 +85,10 @@ export function AddProductModal({
                   />
                   <button
                     type="submit"
-                    disabled={creatingProduct || !productSearch.trim()}
+                    disabled={!productSearch.trim()}
                     className="rounded-xl bg-foreground px-4 py-2 text-xs font-bold text-background transition-all hover:scale-[1.02] active:scale-95 disabled:opacity-50"
                   >
-                    {creatingProduct ? 'Creando...' : 'Crear y añadir'}
+                    Crear y añadir
                   </button>
                 </div>
               </form>
@@ -137,11 +136,11 @@ export function AddProductModal({
             />
             <PrimaryButton
               type="submit"
-              disabled={creatingProduct || !newProduct.title.trim()}
+              disabled={!newProduct.title.trim()}
               tone="foreground"
               className="w-full animate-pulse-once"
             >
-              {creatingProduct ? 'Creando...' : 'Crear y Añadir'}
+              Crear y Añadir
             </PrimaryButton>
           </form>
         </div>

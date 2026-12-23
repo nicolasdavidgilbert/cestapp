@@ -15,9 +15,8 @@ import {
 import { isOfflineError } from '@/src/features/offline/services/connectivity'
 import { attachProducts } from '@/src/features/offline/services/listDownloads'
 import { readListSnapshot, readProducts, removeListSnapshot, writeListSnapshot, writeProducts } from '@/src/features/offline/services/offlineStorage'
-import { applyPendingOps, applyPendingPrices } from '@/src/features/offline/services/pendingOps'
+import { applyPendingOps, applyPendingProducts } from '@/src/features/offline/services/pendingOps'
 import { localOpsSince, subscribeToSyncReload } from '@/src/features/offline/services/syncEngine'
-import { OPTIMISTIC_ID_PREFIX } from '@/src/utils/productValues'
 
 export function useListResources({ listId, userId }: { listId: string; userId?: string }) {
   // Coming from another page of the app the user is known: what is saved shows
@@ -26,7 +25,7 @@ export function useListResources({ listId, userId }: { listId: string; userId?: 
   const [list, setList] = useState<ShoppingList | null>(saved?.list ?? null)
   const [items, setItems] = useState<ListItem[]>(() => (saved ? applyPendingOps(saved.items, localOpsSince(listId, Infinity)) : []))
   const [products, setProducts] = useState<ProductSummary[]>(() =>
-    saved && userId ? applyPendingPrices(readProducts(userId) ?? [], localOpsSince(listId, Infinity)) : []
+    saved && userId ? applyPendingProducts(readProducts(userId) ?? [], localOpsSince(listId, Infinity)) : []
   )
   const [members, setMembers] = useState<ShoppingListShare[]>([])
   const [inviteLinks, setInviteLinks] = useState<InviteLink[]>([])
@@ -136,7 +135,7 @@ export function useListResources({ listId, userId }: { listId: string; userId?: 
     setListNameDraft(nextList.name)
     // Changes not sent yet, or sent while this was loading, stay on top.
     setItems(applyPendingOps(attachProducts((itemsRes.data as ListItem[]) || [], listProducts), localOpsSince(listId, startedAt)))
-    const ownProducts = applyPendingPrices((ownProductsRes.data as ProductSummary[]) || [], localOpsSince(listId, startedAt))
+    const ownProducts = applyPendingProducts((ownProductsRes.data as ProductSummary[]) || [], localOpsSince(listId, startedAt))
     setProducts(ownProducts)
     writeProducts(userId, ownProducts)
     setLoading(false)
@@ -152,7 +151,7 @@ export function useListResources({ listId, userId }: { listId: string; userId?: 
         setList(saved.list)
         setListNameDraft(saved.list.name)
         setItems(applyPendingOps(saved.items, localOpsSince(listId, Infinity)))
-        setProducts(applyPendingPrices(readProducts(userId) ?? [], localOpsSince(listId, Infinity)))
+        setProducts(applyPendingProducts(readProducts(userId) ?? [], localOpsSince(listId, Infinity)))
         setLoading(false)
       }
       void loadData()
@@ -170,7 +169,7 @@ export function useListResources({ listId, userId }: { listId: string; userId?: 
 
   useEffect(() => {
     if (!userId || !list || list.id !== listId) return
-    writeListSnapshot(userId, { list, items: items.filter((item) => !item.id.startsWith(OPTIMISTIC_ID_PREFIX)) })
+    writeListSnapshot(userId, { list, items })
   }, [items, list, listId, userId])
 
   useEffect(() => {
