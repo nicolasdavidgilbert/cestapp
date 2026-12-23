@@ -15,7 +15,7 @@ import {
 import { isOfflineError } from '@/src/features/offline/services/connectivity'
 import { attachProducts } from '@/src/features/offline/services/listDownloads'
 import { readListSnapshot, readProducts, removeListSnapshot, writeListSnapshot, writeProducts } from '@/src/features/offline/services/offlineStorage'
-import { applyPendingOps } from '@/src/features/offline/services/pendingOps'
+import { applyPendingOps, applyPendingPrices } from '@/src/features/offline/services/pendingOps'
 import { localOpsSince, subscribeToSyncReload } from '@/src/features/offline/services/syncEngine'
 import { OPTIMISTIC_ID_PREFIX } from '@/src/utils/productValues'
 
@@ -25,7 +25,9 @@ export function useListResources({ listId, userId }: { listId: string; userId?: 
   const [saved] = useState(() => (userId ? readListSnapshot(userId, listId) : null))
   const [list, setList] = useState<ShoppingList | null>(saved?.list ?? null)
   const [items, setItems] = useState<ListItem[]>(() => (saved ? applyPendingOps(saved.items, localOpsSince(listId, Infinity)) : []))
-  const [products, setProducts] = useState<ProductSummary[]>(() => (saved && userId ? readProducts(userId) ?? [] : []))
+  const [products, setProducts] = useState<ProductSummary[]>(() =>
+    saved && userId ? applyPendingPrices(readProducts(userId) ?? [], localOpsSince(listId, Infinity)) : []
+  )
   const [members, setMembers] = useState<ShoppingListShare[]>([])
   const [inviteLinks, setInviteLinks] = useState<InviteLink[]>([])
   const [listNameDraft, setListNameDraft] = useState(saved?.list.name ?? '')
@@ -134,7 +136,7 @@ export function useListResources({ listId, userId }: { listId: string; userId?: 
     setListNameDraft(nextList.name)
     // Changes not sent yet, or sent while this was loading, stay on top.
     setItems(applyPendingOps(attachProducts((itemsRes.data as ListItem[]) || [], listProducts), localOpsSince(listId, startedAt)))
-    const ownProducts = (ownProductsRes.data as ProductSummary[]) || []
+    const ownProducts = applyPendingPrices((ownProductsRes.data as ProductSummary[]) || [], localOpsSince(listId, startedAt))
     setProducts(ownProducts)
     writeProducts(userId, ownProducts)
     setLoading(false)
@@ -150,7 +152,7 @@ export function useListResources({ listId, userId }: { listId: string; userId?: 
         setList(saved.list)
         setListNameDraft(saved.list.name)
         setItems(applyPendingOps(saved.items, localOpsSince(listId, Infinity)))
-        setProducts(readProducts(userId) ?? [])
+        setProducts(applyPendingPrices(readProducts(userId) ?? [], localOpsSince(listId, Infinity)))
         setLoading(false)
       }
       void loadData()

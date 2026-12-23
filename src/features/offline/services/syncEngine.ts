@@ -1,10 +1,11 @@
 import { getCurrentAccessToken, getSupabaseClient } from '@/src/services/supabase'
 import type { ListItem } from '@/src/features/dashboard/types'
+import { setProductPrice } from '@/src/features/dashboard/services/listDetailService'
 import { getListChannel, publishRealtimeEvent } from '@/src/features/dashboard/services/realtimeService'
 import type { NewPendingOp, PendingOp } from '@/src/features/offline/types'
 import { isOfflineError, isReachable, subscribeToConnectivity } from '@/src/features/offline/services/connectivity'
 import { applyPendingOps, mergePendingOp } from '@/src/features/offline/services/pendingOps'
-import { readListSnapshot, readOutbox, restoreOutbox, writeListSnapshot, writeOutbox } from '@/src/features/offline/services/offlineStorage'
+import { readListSnapshot, readOutbox, restoreOutbox, savedListIds, writeListSnapshot, writeOutbox } from '@/src/features/offline/services/offlineStorage'
 
 export type SyncStatus = {
   offline: boolean
@@ -116,11 +117,11 @@ export function enqueueItemChange(change: NewPendingOp) {
   return true
 }
 
-/** Local changes a load that started at `since` may not include. */
+/** Local changes a load that started at `since` may not include. Prices are shared by all the lists. */
 export function localOpsSince(listId: string, since: number) {
   if (!userId) return []
   return [...confirmed.filter((entry) => entry.at >= since).map((entry) => entry.op), ...readOutbox(userId)].filter(
-    (op) => op.listId === listId
+    (op) => op.listId === listId || op.type === 'price'
   )
 }
 
@@ -155,6 +156,11 @@ async function sendOp(op: PendingOp): Promise<SendResult> {
     return error ? classifyError(error, httpStatus) : { kind: 'done' }
   }
 
+  if (op.type === 'price') {
+    const { error, status: httpStatus } = await setProductPrice(op.listId, op.productId, op.price).abortSignal(signal)
+    return error ? classifyError(error, httpStatus) : { kind: 'done' }
+  }
+
   const values = op.type === 'checked' ? { checked: op.checked } : { quantity: op.quantity }
   const { data, error, status: httpStatus } = await items().update(values).eq('id', op.itemId).select('id').abortSignal(signal)
   if (error) return classifyError(error, httpStatus)
@@ -171,13 +177,17 @@ function publishOp(op: PendingOp, senderId: string, item?: ListItem) {
         ? { ...base, action: 'item_checked', checked: op.checked }
         : op.type === 'quantity'
           ? { ...base, action: 'item_quantity', quantity: op.quantity }
-          : { ...base, action: 'item_removed' }
+          : op.type === 'price'
+            ? { ...base, action: 'product_price', price: op.price }
+            : { ...base, action: 'item_removed' }
   publishing = publishing.then(() => publishRealtimeEvent(getListChannel(op.listId), 'list_changed', payload)).catch(() => undefined)
 }
 
 function applyToSnapshot(owner: string, op: PendingOp) {
-  const snapshot = readListSnapshot(owner, op.listId)
-  if (snapshot) writeListSnapshot(owner, { ...snapshot, items: applyPendingOps(snapshot.items, [op]) })
+  for (const listId of op.type === 'price' ? savedListIds(owner) : [op.listId]) {
+    const snapshot = readListSnapshot(owner, listId)
+    if (snapshot) writeListSnapshot(owner, { ...snapshot, items: applyPendingOps(snapshot.items, [op]) })
+  }
 }
 
 function scheduleRetry() {
@@ -220,7 +230,7 @@ async function sendQueue(owner: string) {
       movedItems.set(op.itemId, result.itemId)
       queue = queue.map((queued) => (queued.itemId === op.itemId ? { ...queued, itemId: result.itemId } : queued))
     }
-    if (result.kind === 'refused' && op.type === 'add') queue = queue.filter((queued) => queued.itemId !== op.itemId)
+    if (result.kind === 'refused' && op.type === 'add') queue = queue.filter((queued) => queued.itemId !== op.itemId || queued.type === 'price')
     writeOutbox(owner, queue)
 
     if (result.kind === 'done') {

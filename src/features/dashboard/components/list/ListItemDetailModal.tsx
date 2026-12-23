@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { EditablePrice } from '@/src/features/dashboard/components/list/EditablePrice'
 import { fetchProductDescription } from '@/src/features/dashboard/services/listDetailService'
 import { readProductDescription } from '@/src/features/offline/services/offlineStorage'
+import { formatPrice } from '@/src/utils/productValues'
 import { isOfflineError } from '@/src/features/offline/services/connectivity'
 import type { ListItemDetailModalProps } from '@/src/features/dashboard/types'
 
@@ -12,10 +14,6 @@ const CLOSE_MS = 300
 const EASING = 'cubic-bezier(0.22, 1, 0.36, 1)'
 
 type DescriptionState = { productId: string; description: string | null }
-
-function formatPrice(value: number) {
-  return `${value.toFixed(2)} EUR`
-}
 
 function prefersReducedMotion() {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -113,7 +111,7 @@ function morphTexts(pairs: MorphPair[], container: HTMLElement, direction: 'open
  * Detail view for a list item. It grows out of the row that was long-pressed
  * and shrinks back into it on close, over a blurred backdrop.
  */
-export function ListItemDetailModal({ item, origin, onClose, description: providedDescription, dismissed = false }: ListItemDetailModalProps) {
+export function ListItemDetailModal({ item, origin, onClose, onChangePrice, description: providedDescription, dismissed = false }: ListItemDetailModalProps) {
   const titleId = useId()
   const backdropRef = useRef<HTMLDivElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
@@ -318,10 +316,14 @@ export function ListItemDetailModal({ item, origin, onClose, description: provid
           </div>
 
           <dl className="grid grid-cols-3 gap-3">
-            <div className="space-y-1 rounded-2xl border border-border bg-foreground/2 p-3">
-              <dt className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Precio</dt>
-              <dd className="text-sm font-bold text-foreground">{unitPrice !== null ? formatPrice(unitPrice) : 'Sin precio'}</dd>
-            </div>
+            {onChangePrice ? (
+              <EditablePrice price={unitPrice} onChange={(price) => onChangePrice(item, price)} />
+            ) : (
+              <div className="space-y-1 rounded-2xl border border-border bg-foreground/2 p-3">
+                <dt className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Precio</dt>
+                <dd className="text-sm font-bold text-foreground">{unitPrice !== null ? formatPrice(unitPrice) : 'Sin precio'}</dd>
+              </div>
+            )}
             <div className="space-y-1 rounded-2xl border border-border bg-foreground/2 p-3">
               <dt className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Cantidad</dt>
               <dd className="text-sm font-bold text-foreground">{item.quantity} ud.</dd>

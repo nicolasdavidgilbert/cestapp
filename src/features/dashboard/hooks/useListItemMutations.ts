@@ -5,6 +5,7 @@ import type { ListItem } from '@/src/features/dashboard/types'
 import type { ProductSummary } from '@/src/types/product'
 import type { ItemChange } from '@/src/features/offline/types'
 import { OPTIMISTIC_ID_PREFIX } from '@/src/utils/productValues'
+import { applyPriceToItems, applyPriceToProducts } from '@/src/features/offline/services/pendingOps'
 import { enqueueItemChange } from '@/src/features/offline/services/syncEngine'
 
 type UseListItemMutationsOptions = {
@@ -12,6 +13,7 @@ type UseListItemMutationsOptions = {
   items: ListItem[]
   products: ProductSummary[]
   setItems: Dispatch<SetStateAction<ListItem[]>>
+  setProducts: Dispatch<SetStateAction<ProductSummary[]>>
   setError: Dispatch<SetStateAction<string>>
   setProductSearch: Dispatch<SetStateAction<string>>
   setShowAddProduct: Dispatch<SetStateAction<boolean>>
@@ -28,6 +30,7 @@ export function useListItemMutations({
   items,
   products,
   setItems,
+  setProducts,
   setError,
   setProductSearch,
   setShowAddProduct,
@@ -98,6 +101,13 @@ export function useListItemMutations({
     if (window.confirm(`¿Quitar ${item.product?.title || 'este producto'} de la lista?`)) deleteItem(item)
   }
 
+  function updatePrice(item: ListItem, price: number) {
+    if (price === item.product?.current_price) return
+    if (!saveChange(item, { type: 'price', price })) return
+    setItems((current) => applyPriceToItems(current, item.product_id, price))
+    setProducts((current) => applyPriceToProducts(current, item.product_id, price))
+  }
+
   /** `confirm: false` when the user already had a chance to undo (a swipe). */
   function removeItem(itemId: string, { confirm = true }: { confirm?: boolean } = {}) {
     const item = items.find((candidate) => candidate.id === itemId)
@@ -125,6 +135,7 @@ export function useListItemMutations({
     removeCheckedItems,
     removeItem,
     toggleChecked,
+    updatePrice,
     updateQuantity,
   }
 }

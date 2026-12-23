@@ -60,6 +60,7 @@ export type ListChangedRealtimePayload = RealtimePayload & {
   item_id?: string
   list_name?: string
   ordered_item_ids?: string[]
+  price?: number
   product?: RealtimeProduct
   product_id?: string
   quantity?: number
@@ -159,6 +160,8 @@ export type ListItemDetailModalProps = {
   onClose: () => void
   /** Shown instead of reading the product's description from the backend. */
   description?: string | null
+  /** Makes the price editable. */
+  onChangePrice?: (item: ListItem, price: number) => void
   /** Close with the usual animation, following the row if it moves. */
   dismissed?: boolean
 }

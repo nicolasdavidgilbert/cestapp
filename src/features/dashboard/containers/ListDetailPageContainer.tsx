@@ -29,7 +29,7 @@ import { getListChannel } from '@/src/features/dashboard/services/realtimeServic
 import { OPTIMISTIC_ID_PREFIX, createOptimisticId, parseOptionalPrice } from '@/src/utils/productValues'
 import { firstRpcRow } from '@/src/utils/rpc'
 import { isOfflineError } from '@/src/features/offline/services/connectivity'
-import { applyPendingOps } from '@/src/features/offline/services/pendingOps'
+import { applyPendingOps, applyPriceToItems, applyPriceToProducts } from '@/src/features/offline/services/pendingOps'
 import { localOpsSince } from '@/src/features/offline/services/syncEngine'
 import { createInviteLinkRecord, createProductForList, reorderListItems, deleteListShare, deleteShoppingList, fetchListItemByProduct, fetchListProductSummary, formatInviteStatus, getInviteExpiryDate, inviteExpiryOptions, publishListRealtimeEvent, publishUserListsRealtimeEvent, revokeInviteLinkRecord, shareListWithEmail, updateShoppingListName } from '@/src/features/dashboard/services/listDetailService'
 
@@ -112,12 +112,14 @@ export default function ListDetailPage() {
     removeCheckedItems,
     removeItem,
     toggleChecked,
+    updatePrice,
     updateQuantity,
   } = useListItemMutations({
     listId,
     items,
     products,
     setItems,
+    setProducts,
     setError,
     setProductSearch,
     setShowAddProduct,
@@ -189,6 +191,18 @@ export default function ListDetailPage() {
           setItems((current) =>
             current.map((item) => (item.id === payload.item_id ? { ...item, quantity: payload.quantity! } : item))
           )
+          return
+        }
+
+        case 'product_price': {
+          const { product_id: productId, price } = payload
+          if (!productId || typeof price !== 'number') {
+            void loadData()
+            return
+          }
+
+          setItems((current) => applyPriceToItems(current, productId, price))
+          setProducts((current) => applyPriceToProducts(current, productId, price))
           return
         }
 
@@ -1089,6 +1103,7 @@ export default function ListDetailPage() {
           item={detailItem}
           origin={itemDetail.origin}
           onClose={closeItemDetail}
+          onChangePrice={detailItem.id.startsWith(OPTIMISTIC_ID_PREFIX) ? undefined : updatePrice}
           dismissed={itemDetail.dismissed}
         />
       )}

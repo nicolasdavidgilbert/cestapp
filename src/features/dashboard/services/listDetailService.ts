@@ -126,6 +126,15 @@ export function fetchListProductSummary(productId: string) {
   return getSupabaseClient().from('products').select('id, title, current_price').eq('id', productId).single()
 }
 
+/** Changes the price of a product of the list, also if another member created it. */
+export function setProductPrice(listId: string, productId: string, price: number) {
+  return getSupabaseClient().rpc('set_product_price', {
+    target_list_id: listId,
+    target_product_id: productId,
+    new_price: price,
+  })
+}
+
 /** Saves the manual order of a list's items (ids in their new order). */
 export function reorderListItems(listId: string, orderedItemIds: string[]) {
   return getSupabaseClient().rpc('reorder_list_items', {

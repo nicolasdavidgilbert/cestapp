@@ -10,6 +10,8 @@ export type ItemChange =
   | { type: 'add'; product: ProductSummary }
   | { type: 'checked'; checked: boolean }
   | { type: 'quantity'; quantity: number }
+  /** Of the product, so it changes in every list that has it. */
+  | { type: 'price'; price: number }
   | { type: 'remove' }
 
 export type PendingOp = ItemChange & {
