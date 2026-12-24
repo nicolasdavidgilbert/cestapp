@@ -1,6 +1,6 @@
 import type { User } from '@/src/types/auth'
 import type { ProductRecord, ProductSummary } from '@/src/types/product'
-import { backUpOutbox, deleteOutboxBackup, readOutboxBackup, type StoredOutbox } from '@/src/features/offline/services/outboxBackup'
+import { backUpOutbox, forgetSignedOut, isMarkedSignedOut, markSignedOut, readOutboxBackup, type StoredOutbox } from '@/src/features/offline/services/outboxBackup'
 import { LISTS_CACHE_LEGACY_KEY, LISTS_CACHE_PREFIX, PRODUCTS_CACHE_LEGACY_KEY, PRODUCTS_CACHE_PREFIX, readLocalCache, writeLocalCache } from '@/src/utils/localCache'
 import type { DashboardList } from '@/src/features/dashboard/types'
 import type { ListSnapshot, PendingOp } from '@/src/features/offline/types'
@@ -53,6 +53,7 @@ export function saveOfflineUser(user: User) {
   const previousId = readOfflineUser()?.id
   write(USER_KEY, user)
   if (previousId === user.id) return
+  forgetSignedOut(user.id)
   for (const key of storedKeys()) {
     const isPersonal = (key.startsWith(PREFIX) && key !== USER_KEY) || COLLECTION_CACHE_PREFIXES.some((prefix) => key.startsWith(prefix))
     if (isPersonal && !key.includes(user.id) && !key.endsWith(':outbox')) localStorage.removeItem(key)
@@ -69,13 +70,27 @@ export function forgetOfflineUser() {
 
 /** Sign-out: nothing of this user stays on the device. */
 export function clearOfflineData(userId: string) {
-  forgetOfflineUser()
-  deleteOutboxBackup(userId)
+  markSignedOut(userId)
+  removeStoredData(userId)
+}
+
+function removeStoredData(userId: string) {
+  if (readOfflineUser()?.id === userId) forgetOfflineUser()
   for (const key of storedKeys()) {
     if (key.startsWith(`${PREFIX}${userId}:`) || COLLECTION_CACHE_PREFIXES.some((prefix) => key === prefix + userId)) {
       localStorage.removeItem(key)
     }
   }
+}
+
+/** On opening the app: removes again what a sign-out had removed, if it came back. */
+export async function removeSignedOutData() {
+  const userIds = new Set(storedKeys().flatMap((key) => key.match(/^cesta_offline_v1:([^:]+):/)?.[1] ?? []))
+  const savedUserId = readOfflineUser()?.id
+  if (savedUserId) userIds.add(savedUserId)
+  await Promise.all([...userIds].map(async (userId) => {
+    if (await isMarkedSignedOut(userId)) removeStoredData(userId)
+  }))
 }
 
 function readStoredOutbox(userId: string) {

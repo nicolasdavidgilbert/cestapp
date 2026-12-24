@@ -38,7 +38,7 @@ import {
   type WebAuthSession,
   type WebRefreshSession,
 } from '@/src/features/auth/services/webAuthService'
-import { clearOfflineData, forgetOfflineUser, readOfflineUser, saveOfflineUser } from '@/src/features/offline/services/offlineStorage'
+import { clearOfflineData, forgetOfflineUser, readOfflineUser, removeSignedOutData, saveOfflineUser } from '@/src/features/offline/services/offlineStorage'
 import { cancelListDownloads } from '@/src/features/offline/services/listDownloads'
 import { wasOfflineOnLastPage } from '@/src/features/offline/services/connectivity'
 import { enqueueItemChange, localTheme } from '@/src/features/offline/services/syncEngine'
@@ -48,6 +48,8 @@ import { THEME_PREFERENCE_STORAGE_KEY, applyThemePreference, resolveThemePrefere
 
 // How long to wait for the session before opening with the saved user.
 const SESSION_WAIT_MS = 800
+// How long to wait for what a sign-out left to do.
+const SIGNED_OUT_WAIT_MS = 1000
 
 const UserContext = createContext<UserContextType | null>(null)
 
@@ -227,9 +229,19 @@ export function UserProvider({ children }: UserProviderProps) {
   }, [openWithSavedUser, refreshSession])
 
   useEffect(() => {
-    queueMicrotask(() => void checkUser())
-    const timer = window.setTimeout(openWithSavedUser, wasOfflineOnLastPage() ? 0 : SESSION_WAIT_MS)
-    return () => window.clearTimeout(timer)
+    let timer: number | undefined
+    let stopped = false
+    // The saved user counts only if they did not sign out. Never waits long for the answer.
+    const cleaned = Promise.race([removeSignedOutData(), new Promise((resolve) => window.setTimeout(resolve, SIGNED_OUT_WAIT_MS))])
+    void cleaned.catch(() => undefined).then(() => {
+      if (stopped) return
+      void checkUser()
+      timer = window.setTimeout(openWithSavedUser, wasOfflineOnLastPage() ? 0 : SESSION_WAIT_MS)
+    })
+    return () => {
+      stopped = true
+      window.clearTimeout(timer)
+    }
   }, [checkUser, openWithSavedUser])
 
   // Kept without tokens, only once the server has confirmed who it is.

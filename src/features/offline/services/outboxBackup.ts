@@ -5,7 +5,7 @@ import type { PendingOp } from '@/src/features/offline/types'
  * read but reaches the disk seconds later: if Android kills the app right
  * after a change, only this copy has it.
  */
-export type StoredOutbox = { rev: number; ops: PendingOp[] }
+export type StoredOutbox = { rev: number; ops: PendingOp[]; signedOut?: true }
 
 const DB_NAME = 'cesta-offline'
 const STORE = 'outbox'
@@ -52,6 +52,21 @@ export function readOutboxBackup(userId: string) {
   return run<StoredOutbox | undefined>('readonly', (store) => store.get(userId))
 }
 
-export function deleteOutboxBackup(userId: string) {
-  void run('readwrite', (store) => store.delete(userId))
+/**
+ * Sign-out: only a mark is left. What is removed from localStorage comes back
+ * if the app is killed in the next seconds, and the mark says it must go.
+ */
+export function markSignedOut(userId: string) {
+  void run('readwrite', (store) => store.put({ rev: Date.now(), ops: [], signedOut: true } satisfies StoredOutbox, userId))
+}
+
+export function isMarkedSignedOut(userId: string) {
+  return readOutboxBackup(userId).then((backup) => backup?.signedOut === true)
+}
+
+/** Signed in again: what is saved from now on is to be kept. */
+export function forgetSignedOut(userId: string) {
+  void isMarkedSignedOut(userId).then((marked) => {
+    if (marked) void run('readwrite', (store) => store.delete(userId))
+  })
 }
