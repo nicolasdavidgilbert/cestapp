@@ -170,7 +170,6 @@ export type ListRealtimeProps = {
 
 export type CreateListModalProps = {
   open: boolean
-  creating: boolean
   listName: string
   onListNameChange: (value: string) => void
   onClose: () => void

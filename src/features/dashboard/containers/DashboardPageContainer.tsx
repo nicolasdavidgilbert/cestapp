@@ -9,7 +9,6 @@ import { ListQuickActionsSheet } from '@/src/features/dashboard/components/ListQ
 import { Toast } from '@/src/components/atoms/Toast'
 import { PullToRefreshIndicator } from '@/src/components/atoms/PullToRefreshIndicator'
 import { usePullToRefresh } from '@/src/hooks/usePullToRefresh'
-import { deleteShoppingList, fetchListShareMembers, publishUserListsRealtimeEvent } from '@/src/features/dashboard/services/listDetailService'
 import { useTimedValue } from '@/src/hooks/useTimedValue'
 import { ListPageTransition } from '@/src/components/atoms/ListPageTransition'
 import { DashboardListCard } from '@/src/features/dashboard/components/DashboardListCard'
@@ -20,16 +19,16 @@ import { EmptyState, InlineAlert, ProtectedPageLoader } from '@/src/components/a
 import { CollectionPageHeader } from '@/src/components/organisms/CollectionPageHeader'
 import type { DashboardList, ShoppingList, ShoppingListShare } from '@/src/features/dashboard/types'
 import type { CollectionLoadResult } from '@/src/types/collection'
-import { createShoppingList, duplicateShoppingList, fetchListShares, fetchOwnLists, fetchSharedLists, fetchUserListPositions, mergeDashboardLists, publishDashboardListEvent, reconcileLists, sortDashboardLists } from '@/src/features/dashboard/services/listsService'
+import { copyList, fetchListShares, fetchOwnLists, fetchSharedLists, fetchUserListPositions, mergeDashboardLists, reconcileLists, sortDashboardLists } from '@/src/features/dashboard/services/listsService'
 import { useDashboardListsRealtime } from '@/src/features/dashboard/hooks/useDashboardListsRealtime'
 import { useDashboardListsDerivedState } from '@/src/features/dashboard/hooks/useDashboardListsDerivedState'
 import { useCachedCollection } from '@/src/hooks/useCachedCollection'
 import { isOfflineError } from '@/src/features/offline/services/connectivity'
 import type { ListChange, PendingOp } from '@/src/features/offline/types'
 import { applyPendingLists } from '@/src/features/offline/services/pendingOps'
-import { allLocalOpsSince, enqueueItemChange } from '@/src/features/offline/services/syncEngine'
+import { allLocalOpsSince, enqueueItemChange, subscribeToSyncReload } from '@/src/features/offline/services/syncEngine'
 import { LISTS_CACHE_LEGACY_KEY, LISTS_CACHE_PREFIX } from '@/src/utils/localCache'
-import { downloadLists } from '@/src/features/offline/services/listDownloads'
+import { downloadLists, readCurrentItems } from '@/src/features/offline/services/listDownloads'
 import { useSavedLists } from '@/src/features/offline/hooks/useSavedLists'
 import { useSyncStatus } from '@/src/features/offline/hooks/useSyncStatus'
 import { useSortable } from '@/src/hooks/useSortable'
@@ -42,7 +41,6 @@ export default function DashboardPage() {
   const { user, loading: authLoading, refreshUser } = useProtectedUser()
   const [search, setSearch] = useState('')
   const [newListName, setNewListName] = useState('')
-  const [creating, setCreating] = useState(false)
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [quickActionsList, setQuickActionsList] = useState<DashboardList | null>(null)
   const [quickActionBusy, setQuickActionBusy] = useState(false)
@@ -117,7 +115,10 @@ export default function DashboardPage() {
 
   // Changes recovered from the second copy, or that did not reach this page's copy.
   useEffect(() => {
-    if (user?.id) setLists((current) => applyPendingLists(current, allLocalOpsSince(Infinity)))
+    if (!user?.id) return
+    const showLocal = () => setLists((current) => applyPendingLists(current, allLocalOpsSince(Infinity)))
+    showLocal()
+    return subscribeToSyncReload(showLocal)
   }, [setLists, user?.id])
 
   const refreshLists = useCallback(() => loadLists({ force: true, keepCurrentUI: true }), [loadLists])
@@ -132,32 +133,16 @@ export default function DashboardPage() {
     onListsChanged: handleDashboardListsChanged,
   })
 
-  async function createList(e: React.FormEvent) {
+  function createList(e: React.FormEvent) {
     e.preventDefault()
-    if (!user || !newListName.trim()) return
+    const name = newListName.trim()
+    if (!user || !name) return
 
-    setCreating(true)
-    setError('')
-
-    const { data, error: createError } = await createShoppingList(newListName.trim(), user.id)
-
-    if (createError) {
-      setError(createError.message)
-      setCreating(false)
-      // The message is on the page, behind the dialog. The name typed is kept.
-      setShowCreateModal(false)
-      return
-    }
-
-    setNewListName('')
-    setCreating(false)
+    const list = { id: crypto.randomUUID(), name, owner_id: user.id }
     setShowCreateModal(false)
-    if (data?.id) {
-      await publishDashboardListEvent(user.id, data.id, 'created')
-      router.push(`/dashboard/${data.id}`)
-    } else {
-      void loadLists({ force: true })
-    }
+    if (!saveListChange({ type: 'list', list, items: [], listId: list.id, itemId: list.id })) return
+    setNewListName('')
+    router.push(`/dashboard/${list.id}`)
   }
 
   const { offline } = useSyncStatus()
@@ -187,42 +172,26 @@ export default function DashboardPage() {
     showSuccess('Lista renombrada')
   }
 
-  async function duplicateListQuick(list: DashboardList) {
+  async function duplicateListQuick(source: DashboardList) {
     if (!user) return
     setQuickActionBusy(true)
-    setError('')
-    const { data, error: duplicateError } = await duplicateShoppingList(list, user.id)
+    const items = await readCurrentItems(user.id, source)
     setQuickActionBusy(false)
-    if (duplicateError || !data) {
-      setError(duplicateError?.message ?? 'No se pudo duplicar la lista.')
+    setQuickActionsList(null)
+    if (!items) {
+      setError('No se pudo duplicar la lista: conéctate a internet para descargarla.')
       return
     }
-    setQuickActionsList(null)
-    showSuccess('Lista duplicada')
-    await publishDashboardListEvent(user.id, data.id, 'created')
-    void loadLists({ force: true, keepCurrentUI: true })
+    const copy = copyList(source, items, user.id)
+    if (saveListChange({ type: 'list', ...copy, listId: copy.list.id, itemId: copy.list.id })) showSuccess('Lista duplicada')
   }
 
-  async function deleteListQuick(list: DashboardList) {
-    if (!window.confirm(`¿Eliminar la lista «${list.name}»?`)) return
-    setQuickActionBusy(true)
-    setError('')
-    // Members are read before the delete, which removes their access.
-    const { data: members } = await fetchListShareMembers(list.id)
-    const { error: deleteError } = await deleteShoppingList(list.id)
-    setQuickActionBusy(false)
-    if (deleteError) {
-      setError(deleteError.message)
-      return
-    }
+  function deleteListQuick(list: DashboardList) {
+    if (!window.confirm(`¿Eliminar la lista «${list.name}»? Si la compartes, desaparecerá para todos.`)) return
+    if (!saveListChange({ type: 'delete-list', listId: list.id, itemId: list.id })) return
     setLists((current) => current.filter((currentList) => currentList.id !== list.id))
     setQuickActionsList(null)
     showSuccess('Lista eliminada')
-    const memberIds = ((members as { user_id?: string }[] | null) ?? []).flatMap((member) => (member.user_id ? [member.user_id] : []))
-    await Promise.allSettled([
-      user ? publishDashboardListEvent(user.id, list.id, 'deleted') : Promise.resolve(),
-      ...memberIds.map((memberId) => publishUserListsRealtimeEvent(memberId, list.id, 'deleted', user?.id)),
-    ])
   }
 
   // Reordering is off while searching: only part of the lists is on screen.
@@ -337,7 +306,7 @@ export default function DashboardPage() {
           onShare={() => router.push(`/dashboard/${quickActionsList.id}#gestion`)}
           onDuplicate={() => void duplicateListQuick(quickActionsList)}
           onRename={(name) => renameListQuick(quickActionsList, name)}
-          onDelete={() => void deleteListQuick(quickActionsList)}
+          onDelete={() => deleteListQuick(quickActionsList)}
         />
       )}
       <PullToRefreshIndicator {...pullToRefresh} />
@@ -345,7 +314,6 @@ export default function DashboardPage() {
 
       <CreateListModal
         open={showCreateModal}
-        creating={creating}
         listName={newListName}
         onListNameChange={setNewListName}
         onClose={() => setShowCreateModal(false)}

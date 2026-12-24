@@ -16,13 +16,15 @@ export type ItemChange =
   | { type: 'price'; price: number }
   | { type: 'remove' }
   /** Of a list: `itemId` is the list's own id, and there is no product. */
+  | { type: 'list'; list: ShoppingList; items: ListItem[] }
   | { type: 'rename'; name: string }
+  | { type: 'delete-list' }
   | { type: 'order'; orderedIds: string[] }
   /** The user's own order of their lists: `listId` is empty. */
   | { type: 'lists-order'; orderedIds: string[] }
 
 /** Changes to a list or to their order, made from the dashboard. */
-export type ListChange = Extract<ItemChange, { type: 'rename' | 'lists-order' }>
+export type ListChange = Extract<ItemChange, { type: 'list' | 'rename' | 'lists-order' | 'delete-list' }>
 
 export type PendingOp = ItemChange & {
   id: string

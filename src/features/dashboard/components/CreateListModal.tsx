@@ -4,28 +4,22 @@ import type { CreateListModalProps } from '@/src/features/dashboard/types'
 
 export function CreateListModal({
   open,
-  creating,
   listName,
   onListNameChange,
   onClose,
   onSubmit,
 }: CreateListModalProps) {
-  const closeIfIdle = () => {
-    if (!creating) onClose()
-  }
-
   return (
     <AppModal
       open={open}
-      onClose={closeIfIdle}
+      onClose={onClose}
       overlayClassName="items-end backdrop-blur-sm p-4 sm:items-center sm:p-6"
       panelClassName="w-full max-w-md animate-in slide-in-from-bottom duration-300 rounded-[2.5rem] p-8 [background:linear-gradient(135deg,var(--background),var(--muted))]"
     >
       <ModalHeader
         title="Nueva Lista"
         subtitle="Comienza tu compra"
-        onClose={closeIfIdle}
-        closeDisabled={creating}
+        onClose={onClose}
         className="mb-8 border-0 bg-transparent p-0"
       />
 
@@ -41,8 +35,8 @@ export function CreateListModal({
           />
         </div>
 
-        <PrimaryButton type="submit" disabled={creating || !listName.trim()} className="w-full">
-          {creating ? 'Creando lista...' : 'Crear lista inteligente'}
+        <PrimaryButton type="submit" disabled={!listName.trim()} className="w-full">
+          Crear lista inteligente
         </PrimaryButton>
       </form>
     </AppModal>

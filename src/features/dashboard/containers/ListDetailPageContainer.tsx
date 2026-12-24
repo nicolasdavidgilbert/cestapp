@@ -29,7 +29,7 @@ import { parseOptionalPrice } from '@/src/utils/productValues'
 import { firstRpcRow } from '@/src/utils/rpc'
 import { applyPendingOps, applyPriceToItems, applyPriceToProducts } from '@/src/features/offline/services/pendingOps'
 import { enqueueItemChange, localOpsSince } from '@/src/features/offline/services/syncEngine'
-import { createInviteLinkRecord, deleteListShare, deleteShoppingList, formatInviteStatus, getInviteExpiryDate, inviteExpiryOptions, publishListRealtimeEvent, publishUserListsRealtimeEvent, revokeInviteLinkRecord, shareListWithEmail } from '@/src/features/dashboard/services/listDetailService'
+import { createInviteLinkRecord, deleteListShare, formatInviteStatus, getInviteExpiryDate, inviteExpiryOptions, publishListRealtimeEvent, publishUserListsRealtimeEvent, revokeInviteLinkRecord, shareListWithEmail } from '@/src/features/dashboard/services/listDetailService'
 
 
 export default function ListDetailPage() {
@@ -420,19 +420,14 @@ export default function ListDetailPage() {
     createProductWithValues(productSearch, '', quickProductPrice)
   }
 
-  async function deleteList() {
-    if (!confirm('¿Eliminar esta lista?')) return
+  function deleteList() {
+    const others = members.length > 0 ? ' Desaparecerá también para las personas con las que la compartes.' : ''
+    if (!confirm(`¿Eliminar esta lista?${others}`)) return
     setError('')
-
-    const memberIds = members.map((member) => member.user_id)
-    const { error } = await deleteShoppingList(listId)
-    if (error) {
-      setError(error.message)
+    if (!enqueueItemChange({ type: 'delete-list', listId, itemId: listId, productId: '' })) {
+      setError('No se pudo guardar el cambio: no queda espacio en este dispositivo.')
       return
     }
-
-    await Promise.all(memberIds.map((memberId) => publishUserListsEvent(memberId, 'deleted')))
-    await publishUserListsEvent(user!.id, 'deleted')
     router.push('/dashboard')
   }
 
@@ -932,7 +927,7 @@ export default function ListDetailPage() {
                 <div className="pt-10 space-y-4">
                   <span className="text-[10px] font-bold uppercase tracking-[0.3em] text-destructive/80">Zona de Riesgo</span>
                   <button
-                    onClick={() => void deleteList()}
+                    onClick={() => deleteList()}
                     className="flex w-full items-center justify-center rounded-2xl border border-destructive/20 bg-destructive/5 py-4 text-sm font-bold text-destructive transition-all hover:bg-destructive hover:text-destructive-foreground"
                   >
                     Eliminar Lista Permanentemente

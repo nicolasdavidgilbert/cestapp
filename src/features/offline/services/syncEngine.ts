@@ -1,13 +1,13 @@
 import { getCurrentAccessToken, getSupabaseClient } from '@/src/services/supabase'
 import type { ListItem } from '@/src/features/dashboard/types'
-import { fetchListShareMembers, reorderListItems, setProductPrice, updateShoppingListName } from '@/src/features/dashboard/services/listDetailService'
+import { deleteShoppingList, fetchListShareMembers, reorderListItems, setProductPrice, updateShoppingListName } from '@/src/features/dashboard/services/listDetailService'
 import { insertProduct, insertStartingPrice } from '@/src/features/products/services/productsService'
-import { reorderUserLists } from '@/src/features/dashboard/services/listsService'
+import { insertList, insertListItems, reorderUserLists } from '@/src/features/dashboard/services/listsService'
 import { getListChannel, publishRealtimeEvent, publishUserListsChanged } from '@/src/features/dashboard/services/realtimeService'
 import type { NewPendingOp, PendingOp } from '@/src/features/offline/types'
 import { isOfflineError, isReachable, subscribeToConnectivity } from '@/src/features/offline/services/connectivity'
 import { applyPendingLists, applyPendingOps, applyPendingProducts, countPendingChanges, mergePendingOp, nextPendingOp } from '@/src/features/offline/services/pendingOps'
-import { readListSnapshot, readOutbox, restoreOutbox, savedListIds, updateSavedLists, updateSavedProducts, writeListSnapshot, writeOutbox } from '@/src/features/offline/services/offlineStorage'
+import { readListSnapshot, readOutbox, removeListSnapshot, restoreOutbox, savedListIds, updateSavedLists, updateSavedProducts, writeListSnapshot, writeOutbox } from '@/src/features/offline/services/offlineStorage'
 
 export type SyncStatus = {
   offline: boolean
@@ -18,7 +18,8 @@ export type SyncStatus = {
 }
 
 type SendResult =
-  | { kind: 'done'; item?: ListItem }
+  /** `memberIds`: who had the list, when it is no longer there to ask. */
+  | { kind: 'done'; item?: ListItem; memberIds?: string[] }
   | { kind: 'moved'; itemId: string }
   | { kind: 'gone' }
   | { kind: 'auth' }
@@ -97,7 +98,10 @@ export function startSync(options: { userId: string; refreshSession: () => Promi
   void restoreOutbox(options.userId).then((restored) => {
     if (userId !== options.userId) return
     refreshStatus()
-    if (restored) requestSyncReload()
+    if (restored) {
+      saveOnDevice(options.userId, readOutbox(options.userId))
+      requestSyncReload()
+    }
     void flushPendingOps()
   })
   return () => {
@@ -116,8 +120,9 @@ export function enqueueItemChange(change: NewPendingOp) {
   const itemId = movedItems.get(change.itemId) ?? change.itemId
   const queue = mergePendingOp(readOutbox(userId), { ...change, itemId }, sendingId, crypto.randomUUID(), new Date().toISOString())
   if (!writeOutbox(userId, queue)) return false
-  // Other screens read it from there, also without a connection.
-  saveOnDevice(userId, queue)
+  // Other screens read it from there, also without a connection. Deleting a
+  // list that was never sent leaves nothing in the queue, but it has to go too.
+  saveOnDevice(userId, change.type === 'delete-list' ? [...queue, { ...change, id: '', at: '', attempts: 0 }] : queue)
   refreshStatus()
   void flushPendingOps()
   return true
@@ -133,6 +138,11 @@ export function allLocalOpsSince(since: number): PendingOp[] {
   return [...confirmed.filter((entry) => entry.at >= since).map((entry) => entry.op), ...readOutbox(userId)]
 }
 
+/** Made on this device and unknown to the server: it cannot be asked about it. */
+export function isListUnsent(listId: string) {
+  return allLocalOpsSince(Infinity).some((op) => op.type === 'list' && op.listId === listId)
+}
+
 /** Seen in every list that has the product, and in the catalogue. */
 function isOfProduct(op: PendingOp) {
   return op.type === 'product' || op.type === 'price'
@@ -142,6 +152,13 @@ function classifyError(error: { message?: string; code?: string }, httpStatus: n
   if (httpStatus === 401) return { kind: 'auth' }
   if (isOfflineError(error) || httpStatus === 0 || httpStatus === 408 || httpStatus === 429 || httpStatus >= 500) return { kind: 'retry' }
   return { kind: 'refused' }
+}
+
+function refusedNotice(op: PendingOp) {
+  if (op.type === 'product') return `No se pudo crear «${op.product.title}».`
+  if (op.type === 'list') return `No se pudo crear la lista «${op.list.name}».`
+  if (op.type === 'delete-list') return 'No se pudo eliminar la lista.'
+  return 'Un cambio no se pudo guardar: ya no tienes acceso a la lista o el producto no existe.'
 }
 
 async function sendOp(op: PendingOp): Promise<SendResult> {
@@ -189,6 +206,29 @@ async function sendOp(op: PendingOp): Promise<SendResult> {
     return error ? classifyError(error, httpStatus) : { kind: 'done' }
   }
 
+  if (op.type === 'list') {
+    const { error, status: httpStatus } = await insertList(op.list).abortSignal(signal)
+    if (error && error.code !== '23505') return classifyError(error, httpStatus)
+    if (op.items.length > 0) {
+      const added = await insertListItems(op.items).abortSignal(signal)
+      if (added.error) {
+        const failure = classifyError(added.error, added.status)
+        if (failure.kind !== 'refused') return failure
+        // The list itself is there: it stays, and the screens show what it has.
+        setStatus({ notice: `No se pudieron copiar los productos de «${op.list.name}».` })
+        return { kind: 'gone' }
+      }
+    }
+    return { kind: 'done' }
+  }
+
+  if (op.type === 'delete-list') {
+    // Read first: deleting the list removes them.
+    const members = await fetchMemberIds(op.listId)
+    const { error, status: httpStatus } = await deleteShoppingList(op.listId).abortSignal(signal)
+    return error ? classifyError(error, httpStatus) : { kind: 'done', memberIds: members }
+  }
+
   if (op.type === 'rename') {
     const { data, error, status: httpStatus } = await updateShoppingListName(op.listId, op.name).abortSignal(signal)
     if (error) return classifyError(error, httpStatus)
@@ -224,42 +264,54 @@ function describeOp(op: PendingOp, item?: ListItem) {
       return { action: 'list_renamed', list_name: op.name }
     case 'order':
       return { action: 'items_reordered', ordered_item_ids: op.orderedIds }
-    // A product is only the user's until it is added to a list.
+    // A product is only the user's until it is added to a list, and so is a new list until it is shared.
     case 'product':
+    case 'list':
+    case 'delete-list':
     case 'lists-order':
       return null
   }
 }
 
-/** Has the dashboards of the members, and the user's other devices, reload. */
-async function notifyMembers(listId: string, senderId: string, action: string) {
+async function fetchMemberIds(listId: string) {
   const { data } = await fetchListShareMembers(listId)
-  const members = ((data as { user_id?: string }[] | null) ?? []).flatMap((member) => (member.user_id ? [member.user_id] : []))
+  return ((data as { user_id?: string }[] | null) ?? []).flatMap((member) => (member.user_id ? [member.user_id] : []))
+}
+
+/** What the dashboards are told, for the changes they show. */
+const DASHBOARD_ACTIONS: Partial<Record<PendingOp['type'], string>> = { list: 'created', rename: 'updated', 'delete-list': 'deleted' }
+
+/** Has the dashboards of the members, and the user's other devices, reload. */
+async function notifyMembers(listId: string, senderId: string, action: string, memberIds?: string[]) {
+  const members = memberIds ?? (await fetchMemberIds(listId))
   await Promise.allSettled([senderId, ...members].map((memberId) => publishUserListsChanged(memberId, listId, action, senderId)))
 }
 
 /** Tells the other members, in order and without holding up the queue. */
-function publishOp(op: PendingOp, senderId: string, item?: ListItem) {
+function publishOp(op: PendingOp, senderId: string, { item, memberIds }: { item?: ListItem; memberIds?: string[] }) {
   const change = describeOp(op, item)
-  if (!change) return
-  const ids = op.productId ? { item_id: op.itemId, product_id: op.productId } : {}
-  const payload = { list_id: op.listId, user_id: senderId, ...ids, timestamp: new Date().toISOString(), ...change }
-  publishing = publishing
-    .then(() => publishRealtimeEvent(getListChannel(op.listId), 'list_changed', payload))
-    .then(() => (op.type === 'rename' ? notifyMembers(op.listId, senderId, 'updated') : undefined))
-    .catch(() => undefined)
+  if (change) {
+    const ids = op.productId ? { item_id: op.itemId, product_id: op.productId } : {}
+    const payload = { list_id: op.listId, user_id: senderId, ...ids, timestamp: new Date().toISOString(), ...change }
+    publishing = publishing.then(() => publishRealtimeEvent(getListChannel(op.listId), 'list_changed', payload)).catch(() => undefined)
+  }
+  const action = DASHBOARD_ACTIONS[op.type]
+  if (action) publishing = publishing.then(() => notifyMembers(op.listId, senderId, action, memberIds)).catch(() => undefined)
 }
 
 /** Brings what is saved on the device up to date with these changes. */
 function saveOnDevice(owner: string, ops: PendingOp[]) {
   if (ops.some(isOfProduct)) updateSavedProducts(owner, (products) => applyPendingProducts(products, ops))
-  if (ops.some((op) => op.type === 'rename' || op.type === 'lists-order')) updateSavedLists(owner, (lists) => applyPendingLists(lists, ops))
+  if (ops.some((op) => op.type in DASHBOARD_ACTIONS || op.type === 'lists-order')) updateSavedLists(owner, (lists) => applyPendingLists(lists, ops))
   const listIds = ops.some((op) => op.type === 'price') ? savedListIds(owner) : new Set(ops.map((op) => op.listId).filter(Boolean))
   for (const listId of listIds) {
-    const snapshot = readListSnapshot(owner, listId)
+    const created = ops.find((op) => op.type === 'list' && op.listId === listId)
+    const snapshot = readListSnapshot(owner, listId) ?? (created?.type === 'list' ? { list: created.list, items: [] } : null)
     if (!snapshot) continue
     const own = ops.filter((op) => op.listId === listId || isOfProduct(op))
-    writeListSnapshot(owner, { list: applyPendingLists([snapshot.list], own)[0], items: applyPendingOps(snapshot.items, own) })
+    const list = applyPendingLists([snapshot.list], own).find((candidate) => candidate.id === listId)
+    if (list) writeListSnapshot(owner, { list, items: applyPendingOps(snapshot.items, own) })
+    else removeListSnapshot(owner, listId)
   }
 }
 
@@ -312,21 +364,22 @@ async function sendQueue(owner: string) {
     if (result.kind === 'refused' && op.type === 'add') queue = queue.filter((queued) => queued.itemId !== op.itemId || queued.type === 'price')
     // Nothing else of a product that could not be created can work.
     if (result.kind === 'refused' && op.type === 'product') queue = queue.filter((queued) => queued.productId !== op.productId)
+    if (result.kind === 'refused' && op.type === 'list') {
+      queue = queue.filter((queued) => queued.listId !== op.listId || queued.type === 'price')
+      removeListSnapshot(owner, op.listId)
+    }
     writeOutbox(owner, queue)
 
     if (result.kind === 'done') {
       confirmed = [...confirmed.slice(-CONFIRMED_KEPT), { op, at: Date.now() }]
       saveOnDevice(owner, [op, ...queue])
       // Without the saved item (answer lost) the others reload the whole list.
-      publishOp(op, owner, result.item)
+      publishOp(op, owner, result)
+      // Until now the server could not say who is in it.
+      if (op.type === 'list') needsReload = true
     } else {
       needsReload = true
-      if (result.kind === 'refused') setStatus({
-          notice:
-            op.type === 'product'
-              ? `No se pudo crear «${op.product.title}».`
-              : 'Un cambio no se pudo guardar: ya no tienes acceso a la lista o el producto no existe.',
-        })
+      if (result.kind === 'refused') setStatus({ notice: refusedNotice(op) })
     }
     refreshStatus()
   }

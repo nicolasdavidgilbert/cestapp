@@ -15,7 +15,7 @@ import type { CollectionLoadResult } from '@/src/types/collection'
 import { isAuthErrorMessage } from '@/src/utils/authErrors'
 import { deletePriceHistoryEntry, fetchProductPriceHistory, fetchProductsByUser, insertPriceHistory, reconcileProducts, updatePriceHistoryEntry, updateProductCurrentPrice, updateProductDetails } from '@/src/features/products/services/productsService'
 import { applyPendingProducts } from '@/src/features/offline/services/pendingOps'
-import { enqueueItemChange, localOpsSince } from '@/src/features/offline/services/syncEngine'
+import { enqueueItemChange, localOpsSince, subscribeToSyncReload } from '@/src/features/offline/services/syncEngine'
 import { useProductsDerivedState } from '@/src/features/products/hooks/useProductsDerivedState'
 import { useCachedCollection } from '@/src/hooks/useCachedCollection'
 import { PRODUCTS_CACHE_LEGACY_KEY, PRODUCTS_CACHE_PREFIX } from '@/src/utils/localCache'
@@ -64,7 +64,10 @@ export default function ProductsPage() {
 
   // Products and prices saved on this device, also from a list, and not sent yet.
   useEffect(() => {
-    if (user?.id) setProducts((current) => applyPendingProducts(current, localOpsSince(null, Infinity)))
+    if (!user?.id) return
+    const showLocal = () => setProducts((current) => applyPendingProducts(current, localOpsSince(null, Infinity)))
+    showLocal()
+    return subscribeToSyncReload(showLocal)
   }, [setProducts, user?.id])
 
   const loadHistory = useCallback(async (productId: string) => {

@@ -1,6 +1,5 @@
 import { getSupabaseClient } from '@/src/services/supabase'
-import type { DashboardList, ShoppingList, ShoppingListShare } from '@/src/features/dashboard/types'
-import { publishUserListsChanged } from '@/src/features/dashboard/services/realtimeService'
+import type { DashboardList, ListItem, ShoppingList, ShoppingListShare } from '@/src/features/dashboard/types'
 
 export function fetchOwnLists(userId: string) {
   return getSupabaseClient()
@@ -50,12 +49,19 @@ export function sortDashboardLists(lists: DashboardList[], positions: Map<string
   })
 }
 
-export function createShoppingList(name: string, ownerId: string) {
+/** With the id made on the device, so sending it twice does not create it twice. */
+export function insertList({ id, name, owner_id }: ShoppingList) {
+  return getSupabaseClient().from('shopping_lists').insert([{ id, name, owner_id }])
+}
+
+/** Items of a copied list. Those already there are left alone. */
+export function insertListItems(items: ListItem[]) {
   return getSupabaseClient()
-    .from('shopping_lists')
-    .insert([{ name, owner_id: ownerId }])
-    .select()
-    .single()
+    .from('shopping_list_items')
+    .upsert(
+      items.map(({ id, list_id, product_id, quantity, checked, position }) => ({ id, list_id, product_id, quantity, checked, position })),
+      { onConflict: 'id', ignoreDuplicates: true }
+    )
 }
 
 export function mergeDashboardLists(ownLists: ShoppingList[], shares: ShoppingListShare[], sharedLists: ShoppingList[]) {
@@ -98,43 +104,32 @@ export function reconcileLists(previous: DashboardList[], incoming: DashboardLis
   return unchanged ? previous : reconciled
 }
 
-export function publishDashboardListEvent(userId: string, listId: string, action: string) {
-  return publishUserListsChanged(userId, listId, action)
+/** A list with the same products, quantities and order, and nothing in the cart. */
+export function copyList(source: Pick<ShoppingList, 'name'>, items: ListItem[], ownerId: string): { list: ShoppingList; items: ListItem[] } {
+  const list = { id: crypto.randomUUID(), name: `${source.name} (copia)`, owner_id: ownerId }
+  const now = new Date().toISOString()
+  return {
+    list,
+    items: [...items].sort(compareListItems).map(({ product_id, quantity, product }, position) => ({
+      id: crypto.randomUUID(),
+      list_id: list.id,
+      product_id,
+      quantity,
+      checked: false,
+      position,
+      created_at: now,
+      product,
+    })),
+  }
 }
 
 /**
- * Copies a list into a new list owned by `ownerId`, keeping the products,
- * quantities and order; nothing is in the cart. If the items cannot be
- * copied the new list is deleted again, so no half copy is left behind.
+ * Manual order first; items without a position yet (just added, before the
+ * server assigns one) go last, oldest first.
  */
-export async function duplicateShoppingList(source: Pick<ShoppingList, 'id' | 'name'>, ownerId: string) {
-  const supabase = getSupabaseClient()
-  const { data: items, error: itemsError } = await supabase
-    .from('shopping_list_items')
-    .select('product_id, quantity, position, created_at')
-    .eq('list_id', source.id)
-  if (itemsError) return { data: null, error: itemsError }
-
-  const { data: created, error: createError } = await createShoppingList(`${source.name} (copia)`, ownerId)
-  if (createError || !created) return { data: null, error: createError }
-
-  const ordered = [...(items ?? [])].sort(
-    (a, b) => (a.position ?? Number.MAX_SAFE_INTEGER) - (b.position ?? Number.MAX_SAFE_INTEGER) || String(a.created_at).localeCompare(String(b.created_at))
-  )
-  if (ordered.length > 0) {
-    const { error: insertError } = await supabase.from('shopping_list_items').insert(
-      ordered.map((item, index) => ({
-        list_id: created.id,
-        product_id: item.product_id,
-        quantity: item.quantity,
-        checked: false,
-        position: index,
-      }))
-    )
-    if (insertError) {
-      await supabase.from('shopping_lists').delete().eq('id', created.id)
-      return { data: null, error: insertError }
-    }
-  }
-  return { data: created as ShoppingList, error: null }
+export function compareListItems(a: ListItem, b: ListItem) {
+  const positionA = a.position ?? Number.MAX_SAFE_INTEGER
+  const positionB = b.position ?? Number.MAX_SAFE_INTEGER
+  if (positionA !== positionB) return positionA - positionB
+  return (a.created_at ?? '\uffff').localeCompare(b.created_at ?? '\uffff')
 }

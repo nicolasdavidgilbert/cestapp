@@ -23,9 +23,15 @@ export function applyPendingProducts<T extends ProductSummary>(products: T[], op
   }, products)
 }
 
-/** The same for the lists themselves: names and the user's own order. Safe to repeat. */
+/** The same for the lists themselves: new and deleted ones, names and the user's own order. Safe to repeat. */
 export function applyPendingLists<T extends ShoppingList>(lists: T[], ops: PendingOp[]): T[] {
   return ops.reduce((next, op) => {
+    if (op.type === 'list') {
+      // What the dashboard shows of a list also fits where less is needed.
+      const created = { ...op.list, access: 'owner' } as ShoppingList as T
+      return next.some((list) => list.id === op.listId) ? next : [created, ...next]
+    }
+    if (op.type === 'delete-list') return next.filter((list) => list.id !== op.listId)
     if (op.type === 'rename') return next.map((list) => (list.id === op.listId ? { ...list, name: op.name } : list))
     if (op.type === 'lists-order') {
       const positions = new Map(op.orderedIds.map((id, index) => [id, index]))
@@ -39,10 +45,12 @@ export function applyPendingLists<T extends ShoppingList>(lists: T[], ops: Pendi
 /**
  * What is sent first. New products matter most and the rest needs them. The
  * shopping itself shares one step because its own order counts: removing and
- * adding again is not adding and removing. The order of things needs them there.
+ * adding again is not adding and removing. The order of things needs them
+ * there, and what cannot be undone goes last.
  */
 const SEND_STEP: Record<PendingOp['type'], number> = {
   product: 1,
+  list: 2,
   add: 3,
   checked: 3,
   quantity: 3,
@@ -51,10 +59,14 @@ const SEND_STEP: Record<PendingOp['type'], number> = {
   rename: 4,
   order: 5,
   'lists-order': 5,
+  'delete-list': 6,
 }
 
 /** Whether `op` would fail or be lost if it went before `earlier`. */
 function needs(op: PendingOp, earlier: PendingOp) {
+  if (earlier.type === 'list') return op.listId === earlier.listId || op.type === 'lists-order'
+  if (op.type === 'list') return op.items.some((item) => item.product_id === earlier.productId)
+  if (op.type === 'delete-list') return op.listId === earlier.listId
   if (op.type === 'order') return SEND_STEP[earlier.type] === 3 && earlier.listId === op.listId
   if (op.type === 'lists-order' || op.type === 'rename') return false
   return earlier.productId === op.productId && (earlier.type === 'product' || earlier.listId === op.listId)
@@ -84,6 +96,13 @@ export function applyPendingOps(items: ListItem[], ops: PendingOp[]): ListItem[]
   const aliases = new Map<string, string>()
 
   for (const op of ops) {
+    if (op.type === 'list') {
+      // A copy of another list brings its items with it.
+      const known = new Set(next.flatMap((item) => [item.id, item.product_id]))
+      const missing = op.items.filter((item) => !known.has(item.id) && !known.has(item.product_id))
+      if (missing.length > 0) next = [...missing, ...next]
+      continue
+    }
     const itemId = aliases.get(op.itemId) ?? op.itemId
     switch (op.type) {
       case 'add': {
@@ -137,6 +156,13 @@ export function applyPendingOps(items: ListItem[], ops: PendingOp[]): ListItem[]
  */
 export function mergePendingOp(queue: PendingOp[], change: NewPendingOp, sendingId: string | null, id: string, at: string): PendingOp[] {
   const op = { ...change, id, at, attempts: 0 } as PendingOp
+
+  if (change.type === 'delete-list') {
+    const neverSent = queue.some((queued) => queued.type === 'list' && queued.listId === change.listId && queued.attempts === 0 && queued.id !== sendingId)
+    // Whatever was waiting for this list no longer matters, except its products and their prices.
+    const rest = queue.filter((queued) => queued.listId !== change.listId || queued.type === 'price' || queued.id === sendingId)
+    return neverSent ? rest : [...rest, op]
+  }
 
   if (change.type === 'remove') {
     const neverSent = queue.some((queued) => queued.itemId === change.itemId && queued.type === 'add' && queued.attempts === 0)
