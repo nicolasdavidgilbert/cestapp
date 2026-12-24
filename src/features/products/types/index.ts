@@ -34,8 +34,9 @@ export type ProductEditorModalProps = {
   product: ProductRecord | null
   editorForm: ProductEditorForm
   setEditorForm: Dispatch<SetStateAction<ProductEditorForm>>
-  savingProduct: boolean
   priceHistory: PriceHistory[]
+  /** The history could not be downloaded for lack of a connection. */
+  historyOffline: boolean
   editingHistory: ProductHistoryEditMap
   setEditingHistory: Dispatch<SetStateAction<ProductHistoryEditMap>>
   newHistoryPrice: string

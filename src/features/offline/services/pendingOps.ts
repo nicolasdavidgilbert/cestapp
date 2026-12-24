@@ -13,10 +13,18 @@ export function applyPriceToProducts<T extends ProductSummary>(products: T[], pr
   return products.map((product) => (product.id === productId ? { ...product, current_price: price } : product))
 }
 
-/** The same as `applyPendingOps` for the catalogue: new products and prices. Safe to repeat. */
+/** The same as `applyPendingOps` for the catalogue: new products, their details and prices. Safe to repeat. */
 export function applyPendingProducts<T extends ProductSummary>(products: T[], ops: PendingOp[]): T[] {
   return ops.reduce((next, op) => {
     if (op.type === 'price') return applyPriceToProducts(next, op.productId, op.price)
+    if (op.type === 'product-details') {
+      return next.map((product) => {
+        if (product.id !== op.productId) return product
+        // The summaries have no description.
+        const details = 'description' in product ? { title: op.title, description: op.description, updated_at: op.at } : { title: op.title }
+        return { ...product, ...details }
+      })
+    }
     if (op.type !== 'product' || next.some((product) => product.id === op.productId)) return next
     // A full record, so it is valid for the catalogue and for the shorter summaries.
     return [op.product as ProductSummary as T, ...next]
@@ -56,7 +64,9 @@ const SEND_STEP: Record<PendingOp['type'], number> = {
   quantity: 3,
   price: 3,
   remove: 3,
+  'product-details': 4,
   rename: 4,
+  theme: 4,
   order: 5,
   'lists-order': 5,
   'delete-list': 6,
@@ -68,7 +78,7 @@ function needs(op: PendingOp, earlier: PendingOp) {
   if (op.type === 'list') return op.items.some((item) => item.product_id === earlier.productId)
   if (op.type === 'delete-list') return op.listId === earlier.listId
   if (op.type === 'order') return SEND_STEP[earlier.type] === 3 && earlier.listId === op.listId
-  if (op.type === 'lists-order' || op.type === 'rename') return false
+  if (op.type === 'lists-order' || op.type === 'rename' || op.type === 'theme') return false
   return earlier.productId === op.productId && (earlier.type === 'product' || earlier.listId === op.listId)
 }
 
@@ -134,6 +144,9 @@ export function applyPendingOps(items: ListItem[], ops: PendingOp[]): ListItem[]
         break
       case 'price':
         next = applyPriceToItems(next, op.productId, op.price)
+        break
+      case 'product-details':
+        next = next.map((item) => (item.product_id === op.productId && item.product ? { ...item, product: { ...item.product, title: op.title } } : item))
         break
       case 'order': {
         const positions = new Map(op.orderedIds.map((id, index) => [aliases.get(id) ?? id, index]))

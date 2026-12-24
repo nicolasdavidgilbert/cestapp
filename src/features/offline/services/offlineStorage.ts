@@ -113,7 +113,11 @@ export function readProducts(userId: string) {
 export function readProductDescription(productId: string) {
   const userId = readOfflineUser()?.id
   if (!userId) return undefined
-  for (const op of readOutbox(userId)) if (op.type === 'product' && op.productId === productId) return op.product.description
+  for (const op of readOutbox(userId).reverse()) {
+    if (op.productId !== productId) continue
+    if (op.type === 'product-details') return op.description
+    if (op.type === 'product') return op.product.description
+  }
   const products = readLocalCache<ProductRecord[]>(PRODUCTS_CACHE_PREFIX + userId, PRODUCTS_CACHE_LEGACY_KEY)
   return products?.find((product) => product.id === productId)?.description
 }

@@ -32,8 +32,7 @@ export function updateProductDetails(productId: string, title: string, descripti
     .from('products')
     .update({ title, description, updated_at: new Date().toISOString() })
     .eq('id', productId)
-    .select()
-    .single()
+    .select('id')
 }
 
 export function insertPriceHistory(productId: string, price: number, createdBy?: string) {
@@ -44,15 +43,6 @@ export function insertPriceHistory(productId: string, price: number, createdBy?:
       ...(createdBy ? { created_by: createdBy } : {}),
     },
   ])
-}
-
-export function updateProductCurrentPrice(productId: string, price: number) {
-  return getSupabaseClient()
-    .from('products')
-    .update({ current_price: price, updated_at: new Date().toISOString() })
-    .eq('id', productId)
-    .select()
-    .single()
 }
 
 export function updatePriceHistoryEntry(entryId: string, price: number) {

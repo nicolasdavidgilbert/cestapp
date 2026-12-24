@@ -8,7 +8,7 @@ import {
   replaceSupabaseClient,
 } from '@/src/services/supabase'
 import { updateUserProfile } from '@/src/services/supabaseAuthCore'
-import type { RefreshResult, SignUpOptions, ThemePreference, User, UserContextType, UserProfile, UserProviderProps } from '@/src/types/auth'
+import type { RefreshResult, SignUpOptions, ThemePreference, User, UserContextType, UserProviderProps } from '@/src/types/auth'
 import type { NativeSessionResult } from '@/src/features/auth/types'
 import {
   SESSION_REFRESH_INTERVAL_MS,
@@ -41,6 +41,7 @@ import {
 import { clearOfflineData, forgetOfflineUser, readOfflineUser, saveOfflineUser } from '@/src/features/offline/services/offlineStorage'
 import { cancelListDownloads } from '@/src/features/offline/services/listDownloads'
 import { wasOfflineOnLastPage } from '@/src/features/offline/services/connectivity'
+import { enqueueItemChange, localTheme } from '@/src/features/offline/services/syncEngine'
 import { useOfflineSync } from '@/src/features/offline/hooks/useOfflineSync'
 import { SyncStatusPill } from '@/src/features/offline/components/SyncStatusPill'
 import { THEME_PREFERENCE_STORAGE_KEY, applyThemePreference, resolveThemePreference } from '@/src/features/auth/services/themePreference'
@@ -96,8 +97,11 @@ export function UserProvider({ children }: UserProviderProps) {
   const normalizeUser = useCallback((raw: unknown): User => {
     const userData = raw as User
     const profileName = userData.profile?.name
+    const theme = localTheme(userData.id)
     return {
       ...userData,
+      // Chosen on this device and not in the account yet.
+      ...(theme ? { profile: { ...userData.profile, theme } } : {}),
       name: typeof profileName === 'string' && profileName.trim() ? profileName.trim() : userData.name,
     }
   }, [])
@@ -196,9 +200,9 @@ export function UserProvider({ children }: UserProviderProps) {
   const openWithSavedUser = useCallback(() => {
     const savedUser = readOfflineUser()
     if (!savedUser || isOutdatedNativeApp()) return
-    setUser((current) => current ?? savedUser)
+    setUser((current) => current ?? normalizeUser(savedUser))
     setLoading(false)
-  }, [])
+  }, [normalizeUser])
 
   const checkUser = useCallback(async () => {
     redirectedAfterRefreshFailureRef.current = false
@@ -233,7 +237,17 @@ export function UserProvider({ children }: UserProviderProps) {
     if (user && getCurrentAccessToken()) saveOfflineUser(user)
   }, [user])
 
-  useOfflineSync({ userId: user?.id, refreshSession })
+  // Only the theme: the account keeps the rest of the profile as it is.
+  const saveTheme = useCallback(async (theme: ThemePreference) => {
+    if (isNativeCapacitorApp()) {
+      const { error } = await updateUserProfile(getCurrentAccessToken() ?? '', { theme })
+      return error?.status ?? 200
+    }
+    const result = await updateProfileWeb({ theme })
+    return result.data ? 200 : result.status || 503
+  }, [])
+
+  useOfflineSync({ userId: user?.id, refreshSession, saveTheme })
 
   useEffect(() => {
     const nextTheme = resolveThemePreference(user?.profile?.theme)
@@ -380,32 +394,16 @@ export function UserProvider({ children }: UserProviderProps) {
 
   const themePreference = resolveThemePreference(user?.profile?.theme)
 
-  const setThemePreference = useCallback(async (nextTheme: ThemePreference) => {
-    const previousTheme = resolveThemePreference(user?.profile?.theme)
-    applyThemePreference(nextTheme)
-    window.localStorage.setItem(THEME_PREFERENCE_STORAGE_KEY, nextTheme)
-
-    if (!user) return {}
-
-    const currentProfile = (user.profile ?? {}) as Record<string, unknown>
-    const payload: Record<string, unknown> = { ...currentProfile, theme: nextTheme }
-    const error = await persistProfile(payload)
-
-    if (error) {
-      applyThemePreference(previousTheme)
-      window.localStorage.setItem(THEME_PREFERENCE_STORAGE_KEY, previousTheme)
-      return { error }
+  const userId = user?.id
+  const setThemePreference = useCallback(async (theme: ThemePreference) => {
+    if (userId && !enqueueItemChange({ type: 'theme', theme, listId: '', itemId: '', productId: '' })) {
+      return { error: 'No se pudo guardar el tema: no queda espacio en este dispositivo.' }
     }
-
-    setUser((current) => {
-      if (!current) return current
-      const currentProfile = (current.profile ?? {}) as UserProfile
-      return { ...current, profile: { ...currentProfile, theme: nextTheme } }
-    })
-
-    await checkUser()
+    applyThemePreference(theme)
+    window.localStorage.setItem(THEME_PREFERENCE_STORAGE_KEY, theme)
+    setUser((current) => current && { ...current, profile: { ...current.profile, theme } })
     return {}
-  }, [checkUser, persistProfile, user])
+  }, [userId])
 
   async function signOut() {
     const signedOutUserId = user?.id

@@ -1,3 +1,4 @@
+import type { ThemePreference } from '@/src/types/auth'
 import type { ProductRecord, ProductSummary } from '@/src/types/product'
 import type { ListItem, ShoppingList } from '@/src/features/dashboard/types'
 
@@ -15,6 +16,8 @@ export type ItemChange =
   /** Of the product, so it changes in every list that has it. */
   | { type: 'price'; price: number }
   | { type: 'remove' }
+  /** Of the product, like its price. */
+  | { type: 'product-details'; title: string; description: string | null }
   /** Of a list: `itemId` is the list's own id, and there is no product. */
   | { type: 'list'; list: ShoppingList; items: ListItem[] }
   | { type: 'rename'; name: string }
@@ -22,6 +25,8 @@ export type ItemChange =
   | { type: 'order'; orderedIds: string[] }
   /** The user's own order of their lists: `listId` is empty. */
   | { type: 'lists-order'; orderedIds: string[] }
+  /** Of the account: no list, item or product. */
+  | { type: 'theme'; theme: ThemePreference }
 
 /** Changes to a list or to their order, made from the dashboard. */
 export type ListChange = Extract<ItemChange, { type: 'list' | 'rename' | 'lists-order' | 'delete-list' }>

@@ -4,7 +4,7 @@ import { useEffect } from 'react'
 import { getCurrentAccessToken } from '@/src/services/supabase'
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from '@/src/services/supabaseConfig'
 import { isReachable, noteOffline, setReachable, subscribeToConnectivity, trackedFetch } from '@/src/features/offline/services/connectivity'
-import { flushPendingOps, getSyncStatus, requestSyncReload, startSync, subscribeToSyncStatus, updateSyncStatus } from '@/src/features/offline/services/syncEngine'
+import { type SaveTheme, flushPendingOps, getSyncStatus, requestSyncReload, startSync, subscribeToSyncStatus, updateSyncStatus } from '@/src/features/offline/services/syncEngine'
 import type { RefreshResult } from '@/src/types/auth'
 
 const PROBE_INTERVAL_MS = 5_000
@@ -24,14 +24,16 @@ async function probeConnection() {
  * it while the app is on screen and, once back, renews the session, sends the
  * waiting changes and has the screens reload.
  */
-export function useOfflineSync({ userId, refreshSession }: { userId?: string; refreshSession: () => Promise<RefreshResult> }) {
+type OfflineSyncOptions = { userId?: string; refreshSession: () => Promise<RefreshResult>; saveTheme: SaveTheme }
+
+export function useOfflineSync({ userId, refreshSession, saveTheme }: OfflineSyncOptions) {
   useEffect(() => {
     if (!userId) return
 
     let stopped = false
     let recovering = false
     let wasOffline = !isReachable() || !getCurrentAccessToken()
-    const stopSync = startSync({ userId, refreshSession: async () => (await refreshSession()).ok })
+    const stopSync = startSync({ userId, refreshSession: async () => (await refreshSession()).ok, saveTheme })
 
     const recover = async () => {
       if (stopped || recovering || !wasOffline || document.visibilityState !== 'visible') return
@@ -81,7 +83,7 @@ export function useOfflineSync({ userId, refreshSession }: { userId?: string; re
       window.removeEventListener('online', onOnline)
       document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [refreshSession, userId])
+  }, [refreshSession, saveTheme, userId])
 
   // With no connection the next page and the service worker do not wait for a dead signal.
   useEffect(() => {

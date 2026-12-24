@@ -9,8 +9,8 @@ export function ProductEditorModal({
   product,
   editorForm,
   setEditorForm,
-  savingProduct,
   priceHistory,
+  historyOffline,
   editingHistory,
   setEditingHistory,
   newHistoryPrice,
@@ -62,11 +62,11 @@ export function ProductEditorModal({
           />
           <PrimaryButton
             type="submit"
-            disabled={savingProduct || !editorForm.title.trim()}
+            disabled={!editorForm.title.trim()}
             tone="foreground"
             className="px-8 py-3 text-sm"
           >
-            {savingProduct ? 'Guardando...' : 'Actualizar Información'}
+            Actualizar Información
           </PrimaryButton>
         </form>
 
@@ -106,7 +106,7 @@ export function ProductEditorModal({
 
           <div className="space-y-3">
             {priceHistory.length === 0 ? (
-              <p className="py-12 text-center text-xs text-muted-foreground font-medium italic bg-muted/20 rounded-4xl">Sin registros históricos aún.</p>
+              <p className="py-12 text-center text-xs text-muted-foreground font-medium italic bg-muted/20 rounded-4xl">{historyOffline ? 'El historial necesita conexión. El precio que registres ahora se guardará igualmente.' : 'Sin registros históricos aún.'}</p>
             ) : (
               <div className="grid gap-3">
                 {priceHistory.map((entry) => (

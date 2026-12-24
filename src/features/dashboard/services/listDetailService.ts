@@ -112,8 +112,8 @@ export function deleteListShare(shareId: string) {
   return getSupabaseClient().from('list_shares').delete().eq('id', shareId)
 }
 
-/** Changes the price of a product of the list, also if another member created it. */
-export function setProductPrice(listId: string, productId: string, price: number) {
+/** Changes the price of a product of the list, also if another member created it. With no list, of the user's own. */
+export function setProductPrice(listId: string | null, productId: string, price: number) {
   return getSupabaseClient().rpc('set_product_price', {
     target_list_id: listId,
     target_product_id: productId,

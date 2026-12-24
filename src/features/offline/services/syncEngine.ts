@@ -1,7 +1,8 @@
 import { getCurrentAccessToken, getSupabaseClient } from '@/src/services/supabase'
+import type { ThemePreference } from '@/src/types/auth'
 import type { ListItem } from '@/src/features/dashboard/types'
 import { deleteShoppingList, fetchListShareMembers, reorderListItems, setProductPrice, updateShoppingListName } from '@/src/features/dashboard/services/listDetailService'
-import { insertProduct, insertStartingPrice } from '@/src/features/products/services/productsService'
+import { insertProduct, insertStartingPrice, updateProductDetails } from '@/src/features/products/services/productsService'
 import { insertList, insertListItems, reorderUserLists } from '@/src/features/dashboard/services/listsService'
 import { getListChannel, publishRealtimeEvent, publishUserListsChanged } from '@/src/features/dashboard/services/realtimeService'
 import type { NewPendingOp, PendingOp } from '@/src/features/offline/types'
@@ -16,6 +17,9 @@ export type SyncStatus = {
   /** A change the server refused, to tell the user. */
   notice: string
 }
+
+/** Saves the theme in the account. Resolves to the HTTP status. */
+export type SaveTheme = (theme: ThemePreference) => Promise<number>
 
 type SendResult =
   /** `memberIds`: who had the list, when it is no longer there to ask. */
@@ -37,6 +41,7 @@ const INITIAL_STATUS: SyncStatus = { offline: false, pending: 0, syncing: false,
 
 let userId: string | null = null
 let refreshSession: () => Promise<boolean> = async () => false
+let saveTheme: SaveTheme = async () => 503
 let status = INITIAL_STATUS
 let sendingId: string | null = null
 let running = false
@@ -90,8 +95,9 @@ export function requestSyncReload() {
   for (const listener of reloadListeners) listener()
 }
 
-export function startSync(options: { userId: string; refreshSession: () => Promise<boolean> }) {
+export function startSync(options: { userId: string; refreshSession: () => Promise<boolean>; saveTheme: SaveTheme }) {
   userId = options.userId
+  saveTheme = options.saveTheme
   refreshSession = options.refreshSession
   const unsubscribe = subscribeToConnectivity(refreshStatus)
   refreshStatus()
@@ -145,7 +151,13 @@ export function isListUnsent(listId: string) {
 
 /** Seen in every list that has the product, and in the catalogue. */
 function isOfProduct(op: PendingOp) {
-  return op.type === 'product' || op.type === 'price'
+  return op.type === 'product' || op.type === 'product-details' || op.type === 'price'
+}
+
+/** The theme chosen on this device that the account may not have yet. */
+export function localTheme(ownerId: string) {
+  const ops = ownerId === userId ? allLocalOpsSince(Date.now() - SEND_TIMEOUT_MS) : readOutbox(ownerId)
+  return ops.reduce<ThemePreference | undefined>((theme, op) => (op.type === 'theme' ? op.theme : theme), undefined)
 }
 
 function classifyError(error: { message?: string; code?: string }, httpStatus: number): SendResult {
@@ -158,6 +170,7 @@ function refusedNotice(op: PendingOp) {
   if (op.type === 'product') return `No se pudo crear «${op.product.title}».`
   if (op.type === 'list') return `No se pudo crear la lista «${op.list.name}».`
   if (op.type === 'delete-list') return 'No se pudo eliminar la lista.'
+  if (op.type === 'theme') return 'No se pudo guardar el tema en tu cuenta.'
   return 'Un cambio no se pudo guardar: ya no tienes acceso a la lista o el producto no existe.'
 }
 
@@ -201,8 +214,22 @@ async function sendOp(op: PendingOp): Promise<SendResult> {
     return error ? classifyError(error, httpStatus) : { kind: 'done' }
   }
 
+  if (op.type === 'product-details') {
+    const { data, error, status: httpStatus } = await updateProductDetails(op.productId, op.title, op.description).abortSignal(signal)
+    if (error) return classifyError(error, httpStatus)
+    return data.length > 0 ? { kind: 'done' } : { kind: 'gone' }
+  }
+
+  if (op.type === 'theme') {
+    // It does not go through the data client, so it needs its own time limit.
+    const timeout = new Promise<number>((resolve) => setTimeout(() => resolve(408), SEND_TIMEOUT_MS))
+    const httpStatus = await Promise.race([saveTheme(op.theme).catch(() => 503), timeout])
+    return httpStatus < 300 ? { kind: 'done' } : classifyError({}, httpStatus)
+  }
+
   if (op.type === 'price') {
-    const { error, status: httpStatus } = await setProductPrice(op.listId, op.productId, op.price).abortSignal(signal)
+    // From the catalogue there is no list: it is one of the user's own products.
+    const { error, status: httpStatus } = await setProductPrice(op.listId || null, op.productId, op.price).abortSignal(signal)
     return error ? classifyError(error, httpStatus) : { kind: 'done' }
   }
 
@@ -266,6 +293,8 @@ function describeOp(op: PendingOp, item?: ListItem) {
       return { action: 'items_reordered', ordered_item_ids: op.orderedIds }
     // A product is only the user's until it is added to a list, and so is a new list until it is shared.
     case 'product':
+    case 'product-details':
+    case 'theme':
     case 'list':
     case 'delete-list':
     case 'lists-order':
@@ -289,7 +318,7 @@ async function notifyMembers(listId: string, senderId: string, action: string, m
 
 /** Tells the other members, in order and without holding up the queue. */
 function publishOp(op: PendingOp, senderId: string, { item, memberIds }: { item?: ListItem; memberIds?: string[] }) {
-  const change = describeOp(op, item)
+  const change = op.listId ? describeOp(op, item) : null
   if (change) {
     const ids = op.productId ? { item_id: op.itemId, product_id: op.productId } : {}
     const payload = { list_id: op.listId, user_id: senderId, ...ids, timestamp: new Date().toISOString(), ...change }
@@ -303,7 +332,7 @@ function publishOp(op: PendingOp, senderId: string, { item, memberIds }: { item?
 function saveOnDevice(owner: string, ops: PendingOp[]) {
   if (ops.some(isOfProduct)) updateSavedProducts(owner, (products) => applyPendingProducts(products, ops))
   if (ops.some((op) => op.type in DASHBOARD_ACTIONS || op.type === 'lists-order')) updateSavedLists(owner, (lists) => applyPendingLists(lists, ops))
-  const listIds = ops.some((op) => op.type === 'price') ? savedListIds(owner) : new Set(ops.map((op) => op.listId).filter(Boolean))
+  const listIds = ops.some((op) => op.type === 'price' || op.type === 'product-details') ? savedListIds(owner) : new Set(ops.map((op) => op.listId).filter(Boolean))
   for (const listId of listIds) {
     const created = ops.find((op) => op.type === 'list' && op.listId === listId)
     const snapshot = readListSnapshot(owner, listId) ?? (created?.type === 'list' ? { list: created.list, items: [] } : null)

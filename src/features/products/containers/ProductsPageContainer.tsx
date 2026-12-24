@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import MobileDashboardNav from '@/src/layout/MobileDashboardNav'
 import { ProductCreateModal } from '@/src/features/products/components/ProductCreateModal'
@@ -13,14 +13,17 @@ import type { PriceHistory, ProductHistoryEditMap } from '@/src/features/product
 import type { ProductRecord } from '@/src/types/product'
 import type { CollectionLoadResult } from '@/src/types/collection'
 import { isAuthErrorMessage } from '@/src/utils/authErrors'
-import { deletePriceHistoryEntry, fetchProductPriceHistory, fetchProductsByUser, insertPriceHistory, reconcileProducts, updatePriceHistoryEntry, updateProductCurrentPrice, updateProductDetails } from '@/src/features/products/services/productsService'
+import { deletePriceHistoryEntry, fetchProductPriceHistory, fetchProductsByUser, insertPriceHistory, reconcileProducts, updatePriceHistoryEntry } from '@/src/features/products/services/productsService'
+import type { ItemChange } from '@/src/features/offline/types'
+import { isOfflineError } from '@/src/features/offline/services/connectivity'
+import { useSyncStatus } from '@/src/features/offline/hooks/useSyncStatus'
 import { applyPendingProducts } from '@/src/features/offline/services/pendingOps'
 import { enqueueItemChange, localOpsSince, subscribeToSyncReload } from '@/src/features/offline/services/syncEngine'
 import { useProductsDerivedState } from '@/src/features/products/hooks/useProductsDerivedState'
 import { useCachedCollection } from '@/src/hooks/useCachedCollection'
 import { PRODUCTS_CACHE_LEGACY_KEY, PRODUCTS_CACHE_PREFIX } from '@/src/utils/localCache'
 import { useProtectedUser } from '@/src/hooks/useProtectedUser'
-import { createProductRecord, parseOptionalPrice, parseRequiredPrice } from '@/src/utils/productValues'
+import { createProductRecord, parseOptionalPrice, parseRequiredPrice, parseShoppingPrice } from '@/src/utils/productValues'
 
 const PRODUCTS_MIN_REFETCH_GAP_MS = 8 * 1000
 
@@ -33,7 +36,6 @@ export default function ProductsPage() {
   const [selectedProduct, setSelectedProduct] = useState<ProductRecord | null>(null)
   const [showEditor, setShowEditor] = useState(false)
   const [editorForm, setEditorForm] = useState({ title: '', description: '' })
-  const [savingProduct, setSavingProduct] = useState(false)
   const [priceHistory, setPriceHistory] = useState<PriceHistory[]>([])
   const [editingHistory, setEditingHistory] = useState<ProductHistoryEditMap>({})
   const [newHistoryPrice, setNewHistoryPrice] = useState('')
@@ -70,11 +72,13 @@ export default function ProductsPage() {
     return subscribeToSyncReload(showLocal)
   }, [setProducts, user?.id])
 
+  const [historyOffline, setHistoryOffline] = useState(false)
   const loadHistory = useCallback(async (productId: string) => {
     const { data, error } = await fetchProductPriceHistory(productId)
 
+    setHistoryOffline(Boolean(error && isOfflineError(error)))
     if (error) {
-      setError(error.message)
+      if (!isOfflineError(error)) setError(error.message)
       setPriceHistory([])
       setEditingHistory({})
       return
@@ -89,6 +93,34 @@ export default function ProductsPage() {
       }, {})
     )
   }, [setError])
+
+  // When it opens, and again once a price registered here has reached the server.
+  const { pending } = useSyncStatus()
+  const allSent = pending === 0
+  const selectedProductId = selectedProduct?.id
+  const historyOfRef = useRef('')
+  useEffect(() => {
+    if (!selectedProductId) {
+      historyOfRef.current = ''
+      return
+    }
+    if (!allSent && historyOfRef.current === selectedProductId) return
+    historyOfRef.current = selectedProductId
+    queueMicrotask(() => void loadHistory(selectedProductId))
+  }, [allSent, loadHistory, selectedProductId])
+
+  /** Saves a change of the open product on the device and shows it at once. */
+  function saveProductChange(change: Extract<ItemChange, { type: 'product-details' | 'price' }>) {
+    if (!selectedProduct) return
+    setError('')
+    if (!enqueueItemChange({ ...change, listId: '', itemId: selectedProduct.id, productId: selectedProduct.id })) {
+      setError('No se pudo guardar el cambio: no queda espacio en este dispositivo.')
+      return
+    }
+    const changes = localOpsSince(null, Infinity)
+    setSelectedProduct((current) => current && applyPendingProducts([current], changes.filter((op) => op.productId === current.id))[0])
+    setProducts((current) => applyPendingProducts(current, changes))
+  }
 
   function createProduct(e: React.FormEvent) {
     e.preventDefault()
@@ -112,7 +144,7 @@ export default function ProductsPage() {
     setShowCreateModal(false)
   }
 
-  async function openProductEditor(product: ProductRecord) {
+  function openProductEditor(product: ProductRecord) {
     setError('')
     setSelectedProduct(product)
     setEditorForm({
@@ -121,37 +153,24 @@ export default function ProductsPage() {
     })
     setNewHistoryPrice(product.current_price !== null ? String(product.current_price) : '')
     setShowEditor(true)
-    await loadHistory(product.id)
   }
 
-  async function saveProductChanges() {
-    if (!selectedProduct) return
-    if (!editorForm.title.trim()) return
-
-    setSavingProduct(true)
-    setError('')
-    const { data, error } = await updateProductDetails(selectedProduct.id, editorForm.title.trim(), editorForm.description.trim() || null)
-
-    if (error) {
-      setError(error.message)
-      setSavingProduct(false)
-      return
-    }
-
-    if (data) {
-      const updatedProduct = data as ProductRecord
-      setSelectedProduct(updatedProduct)
-      setProducts((current) => current.map((product) => (product.id === updatedProduct.id ? updatedProduct : product)))
-    }
-
-    setSavingProduct(false)
+  function saveProductChanges() {
+    const title = editorForm.title.trim()
+    if (!title) return
+    saveProductChange({ type: 'product-details', title, description: editorForm.description.trim() || null })
   }
 
   async function addNewHistoryPrice() {
     if (!selectedProduct || !user) return
-    const parsedPrice = parseRequiredPrice(newHistoryPrice)
+    const parsedPrice = parseShoppingPrice(newHistoryPrice)
     if (parsedPrice === undefined) return
+    if (parsedPrice !== selectedProduct.current_price) {
+      saveProductChange({ type: 'price', price: parsedPrice })
+      return
+    }
 
+    // The same price again: only a new date in the history.
     setAddingHistory(true)
     setError('')
 
@@ -164,42 +183,14 @@ export default function ProductsPage() {
     }
 
     if (historyError) {
+      setAddingHistory(false)
       if (isAuthErrorMessage(historyError.message)) {
         setError('Tu sesión expiró. Inicia sesión de nuevo para actualizar precios.')
-        setAddingHistory(false)
         router.push('/sign-in?redirect=/products')
         return
       }
-
       setError(historyError.message)
-      setAddingHistory(false)
       return
-    }
-
-    const updateProductPrice = () => updateProductCurrentPrice(selectedProduct.id, parsedPrice)
-
-    let { data: productData, error: productError } = await updateProductPrice()
-    if (productError && isAuthErrorMessage(productError.message)) {
-      await refreshUser()
-      ;({ data: productData, error: productError } = await updateProductPrice())
-    }
-
-    if (productError) {
-      if (isAuthErrorMessage(productError.message)) {
-        setError('Tu sesión expiró. Inicia sesión de nuevo para actualizar precios.')
-        setAddingHistory(false)
-        router.push('/sign-in?redirect=/products')
-        return
-      }
-
-      setError(productError.message)
-      setAddingHistory(false)
-      return
-    }
-
-    if (productData) {
-      setSelectedProduct(productData)
-      setProducts((current) => current.map((product) => (product.id === productData.id ? productData : product)))
     }
 
     await loadHistory(selectedProduct.id)
@@ -297,7 +288,7 @@ export default function ProductsPage() {
           ) : (
             <div className="grid gap-6 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
               {filteredProducts.map((product) => (
-                <ProductCard key={product.id} product={product} onOpen={(nextProduct) => void openProductEditor(nextProduct)} />
+                <ProductCard key={product.id} product={product} onOpen={openProductEditor} />
               ))}
             </div>
           )}
@@ -324,8 +315,8 @@ export default function ProductsPage() {
         product={selectedProduct}
         editorForm={editorForm}
         setEditorForm={setEditorForm}
-        savingProduct={savingProduct}
         priceHistory={priceHistory}
+        historyOffline={historyOffline}
         editingHistory={editingHistory}
         setEditingHistory={setEditingHistory}
         newHistoryPrice={newHistoryPrice}
@@ -334,7 +325,7 @@ export default function ProductsPage() {
         savingHistoryId={savingHistoryId}
         deletingHistoryId={deletingHistoryId}
         onClose={closeEditor}
-        onSaveProduct={() => void saveProductChanges()}
+        onSaveProduct={saveProductChanges}
         onAddHistoryPrice={() => void addNewHistoryPrice()}
         onSaveHistoryEntry={(entryId) => void saveHistoryEntry(entryId)}
         onDeleteHistoryEntry={(entryId) => void deleteHistoryEntry(entryId)}
