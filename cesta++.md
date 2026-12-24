@@ -25,7 +25,8 @@ La aplicación está publicada en [https://cestapp.nicogilbert.es](https://cesta
 - Creación, renombrado y eliminación de listas.
 - Adición de productos a listas, cantidades, marcado y desmarcado de artículos.
 - Catálogo de productos con descripción, precio actual e historial de precios.
-- Compartición de listas con usuarios registrados mediante email.
+- Compartición de listas con usuarios registrados mediante email, con aviso por correo.
+- Salida voluntaria de una lista compartida y cesión de la propiedad a un miembro.
 - Enlaces de invitación revocables y con caducidad.
 - Actualización en tiempo real de listas, artículos y cambios de participantes.
 - Perfil, avatar generado o remoto y preferencia de tema.
@@ -40,7 +41,6 @@ La aplicación está publicada en [https://cestapp.nicogilbert.es](https://cesta
 - Migración de productos y listas desde propiedad individual a propiedad familiar.
 - Edición del precio manteniendo pulsado un producto dentro de una cesta.
 - Movimiento o copia de contenido entre familias.
-- Envío real de invitaciones a listas por correo (el SMTP de Resend ya se usa para los códigos de registro).
 - Suite de pruebas de frontend con Vitest/Testing Library.
 
 ## 3. Arquitectura
@@ -292,6 +292,7 @@ El documento histórico `docs/auditoria-seguridad.md` fue redactado antes del de
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Clave publicable de Supabase |
 | `NEXT_PUBLIC_APP_URL` | Origen HTTPS confiable para redirects y cookies |
 | `AUTH_RATE_LIMIT_SECRET` | Secreto exclusivo del servidor, mínimo 32 caracteres |
+| `RESEND_API_KEY` | Clave de Resend solo de envío, para los avisos de lista compartida |
 | `CAPACITOR_SERVER_URL` | URL opcional cargada por el contenedor Android |
 
 No deben publicarse `.env.local`, `.vercel/`, keystores ni contraseñas de firma. En Vercel las cuatro variables web están definidas en Production y Preview.

@@ -146,7 +146,7 @@ export function applyPendingOps(items: ListItem[], ops: PendingOp[]): ListItem[]
         next = applyPriceToItems(next, op.productId, op.price)
         break
       case 'product-details':
-        next = next.map((item) => (item.product_id === op.productId && item.product ? { ...item, product: { ...item.product, title: op.title } } : item))
+        next = next.map((item) => (item.product_id === op.productId && item.product ? { ...item, product: { ...item.product, title: op.title, description: op.description } } : item))
         break
       case 'order': {
         const positions = new Map(op.orderedIds.map((id, index) => [aliases.get(id) ?? id, index]))

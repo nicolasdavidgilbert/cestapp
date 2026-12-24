@@ -14,6 +14,7 @@ type ListQuickActionsSheetProps = {
   onDuplicate: () => void
   onRename: (name: string) => void
   onDelete: () => void
+  onLeave: () => void
 }
 
 function ActionButton({
@@ -57,7 +58,7 @@ const SETTLE_MS = 220
  * Quick actions for a list on the dashboard, opened with a long press on its
  * card. A sheet at the bottom on phones, a centred panel on wider screens.
  */
-export function ListQuickActionsSheet({ list, busy, onClose, onOpen, onShare, onDuplicate, onRename, onDelete }: ListQuickActionsSheetProps) {
+export function ListQuickActionsSheet({ list, busy, onClose, onOpen, onShare, onDuplicate, onRename, onDelete, onLeave }: ListQuickActionsSheetProps) {
   const titleId = useId()
   const [renaming, setRenaming] = useState(false)
   const [name, setName] = useState(list.name)
@@ -268,6 +269,19 @@ export function ListQuickActionsSheet({ list, busy, onClose, onOpen, onShare, on
                 </svg>
               }
             />
+            {!isOwner && (
+              <ActionButton
+                onClick={onLeave}
+                disabled={busy}
+                danger
+                label="Salir de la lista"
+                icon={
+                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className={iconClass}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15m3 0l3-3m0 0l-3-3m3 3H9" />
+                  </svg>
+                }
+              />
+            )}
             {isOwner && (
               <ActionButton
                 onClick={onDelete}

@@ -2,6 +2,8 @@ export type ProductSummary = {
   id: string
   title: string
   current_price: number | null
+  /** Only in the products of a list; undefined if it is not known yet. */
+  description?: string | null
 }
 
 export type ProductRecord = ProductSummary & {

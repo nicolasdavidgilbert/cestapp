@@ -123,30 +123,29 @@ export function ListItemDetailModal({ item, origin, onClose, onChangePrice, desc
   const [descriptionState, setDescriptionState] = useState<DescriptionState | null>(null)
 
   const productId = item.product_id
-  // A description passed in (the landing demos) is shown as is; otherwise it is read from the backend.
-  const fetchDescription = providedDescription === undefined
+  const listId = item.list_id
+  // Passed in (the landing demos) or loaded with the list; otherwise, as for a product just added, it is read now.
+  const knownDescription = providedDescription ?? item.product?.description
+  const fetchDescription = knownDescription === undefined
   const descriptionLoading = fetchDescription && descriptionState?.productId !== productId
   const description = fetchDescription
     ? descriptionLoading ? null : (descriptionState?.description ?? null)
-    : providedDescription?.trim() || null
+    : knownDescription?.trim() || null
 
   useEffect(() => {
     if (!fetchDescription) return
     let cancelled = false
-    fetchProductDescription(productId).then(({ data, error }) => {
+    fetchProductDescription(listId, productId).then(({ description: current, error }) => {
       if (cancelled) return
-      if (error && isOfflineError(error)) {
-        const saved = readProductDescription(productId)
-        setDescriptionState({ productId, description: saved === undefined ? 'La descripción no está disponible sin conexión.' : saved?.trim() || null })
-        return
-      }
-      const text = typeof data?.description === 'string' ? data.description.trim() : ''
-      setDescriptionState({ productId, description: text || null })
+      // Without a connection, or not sent yet: one of the user's own products is also on the device.
+      const saved = current === undefined ? readProductDescription(productId) : current
+      const unknown = saved === undefined && error && isOfflineError(error)
+      setDescriptionState({ productId, description: unknown ? 'La descripción no está disponible sin conexión.' : saved?.trim() || null })
     })
     return () => {
       cancelled = true
     }
-  }, [productId, fetchDescription])
+  }, [listId, productId, fetchDescription])
 
   // Opening: the panel starts on top of the row and grows to its place.
   useLayoutEffect(() => {

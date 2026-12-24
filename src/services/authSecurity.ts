@@ -40,6 +40,9 @@ export const AUTH_RATE_LIMITS = {
   oauthStartIp: policy('oauth-start-ip', 20, 10 * 60, 60, 10 * 60),
   oauthExchangeIp: policy('oauth-exchange-ip', 30, 10 * 60, 60, 10 * 60),
   refreshIp: policy('refresh-ip', 120, 10 * 60, 60, 10 * 60),
+  inviteEmailSender: policy('invite-email-sender', 20, 24 * 60 * 60, 60, 60),
+  inviteEmailRecipient: policy('invite-email-recipient', 10, 24 * 60 * 60, 60, 60),
+  inviteEmailList: policy('invite-email-list', 1, 24 * 60 * 60, 60, 60),
 } as const
 
 function policy(

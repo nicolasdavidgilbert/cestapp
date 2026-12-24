@@ -1,5 +1,5 @@
 import { getSupabaseClient } from '@/src/services/supabase'
-import type { InviteExpiryOption, InviteLink } from '@/src/features/dashboard/types'
+import type { InviteExpiryOption, InviteLink, ProductSummary } from '@/src/features/dashboard/types'
 import { publishRealtimeEvent, publishUserListsChanged } from '@/src/features/dashboard/services/realtimeService'
 
 export const inviteExpiryOptions = [
@@ -129,12 +129,11 @@ export function reorderListItems(listId: string, orderedItemIds: string[]) {
   })
 }
 
-/**
- * Reads a product's description. Products RLS only lets the creator read the
- * row, so for a product another list member created this resolves to no row.
- */
-export function fetchProductDescription(productId: string) {
-  return getSupabaseClient().from('products').select('description').eq('id', productId).maybeSingle()
+/** The description of a product of the list, whoever created it; undefined if it is not in the list yet. */
+export async function fetchProductDescription(listId: string, productId: string) {
+  const { data, error } = await fetchVisibleListProducts(listId)
+  const product = (data as ProductSummary[] | null)?.find((candidate) => candidate.id === productId)
+  return { description: product?.description, error }
 }
 
 export function deleteShoppingList(listId: string) {

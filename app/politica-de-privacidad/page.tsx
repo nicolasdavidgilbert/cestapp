@@ -47,7 +47,7 @@ const summaryRows = [
   ],
   [
     'Destinatarios',
-    'No vendemos ni cedemos tus datos. Los tratan, por cuenta nuestra, proveedores técnicos (Supabase, Vercel, Resend y, si inicias sesión con Google, Google). Las personas con las que compartes una lista ven tu nombre y tu correo.',
+    'No vendemos ni cedemos tus datos. Los tratan, por cuenta nuestra, proveedores técnicos (Supabase, Vercel, Resend y, si inicias sesión con Google, Google). Las personas con las que compartes una lista ven tu nombre, tu correo y los productos que añades a ella, con su descripción y su precio.',
   ],
   [
     'Derechos',
@@ -102,7 +102,7 @@ const processorRows = [
   ],
   [
     'Resend',
-    'Envío de correos: códigos de verificación y, si los aceptas, correos de novedades',
+    'Envío de correos: códigos de verificación, avisos cuando alguien te añade a una lista y, si los aceptas, correos de novedades',
     'Envío desde la región de la Unión Europea',
   ],
   [

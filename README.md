@@ -65,7 +65,10 @@ NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<sb_publishable_...>
 NEXT_PUBLIC_APP_URL=https://<origen-publico-de-cesta>
 AUTH_RATE_LIMIT_SECRET=<secreto-aleatorio-de-al-menos-32-caracteres>
+RESEND_API_KEY=<clave-de-resend-solo-de-envio>
 ```
+
+`RESEND_API_KEY` envía el aviso a quien se añade a una lista por correo. También es exclusiva del servidor; usa una clave con permiso solo de envío y limitada al dominio `cestapp.nicogilbert.es`. Si falta, compartir funciona igual, pero sin correo.
 
 `AUTH_RATE_LIMIT_SECRET` es una variable exclusiva del servidor y debe ser distinta en cada entorno. La migración `sql/add-auth-rate-limiting.sql` guarda en PostgreSQL únicamente su resumen SHA-256 (`app_security.auth_rate_limit_config`); nunca publiques el secreto ni lo prefijes con `NEXT_PUBLIC_`. Como local y producción comparten la base de datos de Supabase, ambos usan el mismo secreto. Este limitador protege las rutas propias `/api/auth/*`, pero no sustituye los rate limits de Supabase en su endpoint de autenticación directo.
 

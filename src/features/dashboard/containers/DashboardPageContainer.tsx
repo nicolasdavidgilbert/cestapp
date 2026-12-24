@@ -20,6 +20,7 @@ import { CollectionPageHeader } from '@/src/components/organisms/CollectionPageH
 import type { DashboardList, ShoppingList, ShoppingListShare } from '@/src/features/dashboard/types'
 import type { CollectionLoadResult } from '@/src/types/collection'
 import { copyList, fetchListShares, fetchOwnLists, fetchSharedLists, fetchUserListPositions, mergeDashboardLists, reconcileLists, sortDashboardLists } from '@/src/features/dashboard/services/listsService'
+import { leaveList } from '@/src/features/dashboard/services/membershipService'
 import { useDashboardListsRealtime } from '@/src/features/dashboard/hooks/useDashboardListsRealtime'
 import { useDashboardListsDerivedState } from '@/src/features/dashboard/hooks/useDashboardListsDerivedState'
 import { useCachedCollection } from '@/src/hooks/useCachedCollection'
@@ -186,6 +187,21 @@ export default function DashboardPage() {
     if (saveListChange({ type: 'list', ...copy, listId: copy.list.id, itemId: copy.list.id })) showSuccess('Lista duplicada')
   }
 
+  async function leaveListQuick(list: DashboardList) {
+    if (!user || !window.confirm(`¿Salir de «${list.name}»? Dejarás de verla. Los productos que añadiste se quedan en ella.`)) return
+    setError('')
+    setQuickActionBusy(true)
+    const error = await leaveList(list, user.id)
+    setQuickActionBusy(false)
+    setQuickActionsList(null)
+    if (error) {
+      setError(error)
+      return
+    }
+    setLists((current) => current.filter((currentList) => currentList.id !== list.id))
+    showSuccess('Has salido de la lista')
+  }
+
   function deleteListQuick(list: DashboardList) {
     if (!window.confirm(`¿Eliminar la lista «${list.name}»? Si la compartes, desaparecerá para todos.`)) return
     if (!saveListChange({ type: 'delete-list', listId: list.id, itemId: list.id })) return
@@ -307,6 +323,7 @@ export default function DashboardPage() {
           onDuplicate={() => void duplicateListQuick(quickActionsList)}
           onRename={(name) => renameListQuick(quickActionsList, name)}
           onDelete={() => deleteListQuick(quickActionsList)}
+          onLeave={() => void leaveListQuick(quickActionsList)}
         />
       )}
       <PullToRefreshIndicator {...pullToRefresh} />

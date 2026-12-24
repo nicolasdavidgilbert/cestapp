@@ -29,6 +29,7 @@ import { parseOptionalPrice } from '@/src/utils/productValues'
 import { firstRpcRow } from '@/src/utils/rpc'
 import { applyPendingOps, applyPriceToItems, applyPriceToProducts } from '@/src/features/offline/services/pendingOps'
 import { enqueueItemChange, localOpsSince } from '@/src/features/offline/services/syncEngine'
+import { leaveList, sendInviteEmail, transferList } from '@/src/features/dashboard/services/membershipService'
 import { createInviteLinkRecord, deleteListShare, formatInviteStatus, getInviteExpiryDate, inviteExpiryOptions, publishListRealtimeEvent, publishUserListsRealtimeEvent, revokeInviteLinkRecord, shareListWithEmail } from '@/src/features/dashboard/services/listDetailService'
 
 
@@ -79,6 +80,8 @@ export default function ListDetailPage() {
   const [revokingInviteId, setRevokingInviteId] = useState<string | null>(null)
   const { value: copiedLinkToken, show: showCopiedLink } = useTimedValue<string | null>(null, 1600)
   const [removingMemberId, setRemovingMemberId] = useState<string | null>(null)
+  /** Leaving the list, or giving it to someone else. */
+  const [changingMembership, setChangingMembership] = useState(false)
 
   const listChannel = getListChannel(listId)
 
@@ -292,6 +295,10 @@ export default function ListDetailPage() {
 
     setShareEmail('')
     showSuccess('Acceso compartido')
+    // The access is already given: the email does not hold up the rest.
+    void sendInviteEmail(listId, shareResult.shared_user_id).then((sent) =>
+      showSuccess(sent ? 'Le hemos avisado por correo' : 'Tiene acceso, pero no se le pudo avisar por correo')
+    )
     await loadMembers()
     await publishListEvent('members_changed', {
       action: 'added_by_email',
@@ -391,6 +398,38 @@ export default function ListDetailPage() {
     await publishUserListsEvent(user!.id, 'shared')
     showSuccess('Acceso retirado')
     setRemovingMemberId(null)
+  }
+
+  async function makeOwner(member: ShoppingListShare) {
+    if (!canManageMembers || !list || !user) return
+    const name = member.shared_email || 'esta persona'
+    if (!window.confirm(`¿Hacer dueño de «${list.name}» a ${name}? Tú seguirás como miembro, y solo ${name} podrá devolverte la lista. Los enlaces de invitación activos dejarán de funcionar.`)) return
+
+    setChangingMembership(true)
+    setError('')
+    const error = await transferList(list, user.id, member.user_id)
+    setChangingMembership(false)
+    if (error) {
+      setError(error)
+      return
+    }
+    setList({ ...list, owner_id: member.user_id })
+    showSuccess('La lista ya tiene nuevo dueño')
+  }
+
+  async function leave() {
+    if (canManageMembers || !list || !user) return
+    if (!window.confirm(`¿Salir de «${list.name}»? Dejarás de verla. Los productos que añadiste se quedan en ella.`)) return
+
+    setChangingMembership(true)
+    setError('')
+    const error = await leaveList(list, user.id)
+    if (error) {
+      setChangingMembership(false)
+      setError(error)
+      return
+    }
+    router.push('/dashboard')
   }
 
   function createProductWithValues(titleInput: string, descriptionInput: string, priceInput: string) {
@@ -840,6 +879,13 @@ export default function ListDetailPage() {
                                   </div>
                                 </div>
                                 <button
+                                  onClick={() => void makeOwner(member)}
+                                  disabled={changingMembership}
+                                  className="ml-auto shrink-0 p-2 text-xs font-bold text-secondary hover:text-secondary/80 disabled:opacity-50"
+                                >
+                                  Hacer dueño
+                                </button>
+                                <button
                                   onClick={() => removeMember(member)}
                                   disabled={removingMemberId === member.id}
                                   className="text-xs font-bold text-destructive hover:text-destructive/80 p-2 shrink-0"
@@ -922,6 +968,19 @@ export default function ListDetailPage() {
                   )}
                 </div>
               </div>
+
+              {!canManageMembers && (
+                <div className="space-y-4 pt-10">
+                  <span className="text-[10px] font-bold uppercase tracking-[0.3em] text-destructive/80">Zona de Riesgo</span>
+                  <button
+                    onClick={() => void leave()}
+                    disabled={changingMembership}
+                    className="flex w-full items-center justify-center rounded-2xl border border-destructive/20 bg-destructive/5 py-4 text-sm font-bold text-destructive transition-all hover:bg-destructive hover:text-destructive-foreground disabled:opacity-50"
+                  >
+                    {changingMembership ? 'Saliendo...' : 'Salir de la Lista'}
+                  </button>
+                </div>
+              )}
 
               {canManageMembers && (
                 <div className="pt-10 space-y-4">
