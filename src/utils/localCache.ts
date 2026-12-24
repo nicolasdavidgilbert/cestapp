@@ -2,6 +2,10 @@
 export const PRODUCTS_CACHE_PREFIX = 'products_cache_v1:'
 export const PRODUCTS_CACHE_LEGACY_KEY = 'products'
 
+/** The user's lists, as the dashboard shows them. */
+export const LISTS_CACHE_PREFIX = 'dashboard_lists_cache_v1:'
+export const LISTS_CACHE_LEGACY_KEY = 'lists'
+
 /** Whatever its age: it is shown while the current data loads, or when there is no connection. */
 export function readLocalCache<T>(key: string, legacyValueKey?: string): T | null {
   try {

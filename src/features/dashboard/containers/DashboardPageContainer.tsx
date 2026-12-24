@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useCallback, useMemo } from 'react'
+import { useState, useCallback, useEffect, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import MobileDashboardNav from '@/src/layout/MobileDashboardNav'
 import { AccountDeletionBanner } from '@/src/features/dashboard/components/AccountDeletionBanner'
@@ -9,8 +9,7 @@ import { ListQuickActionsSheet } from '@/src/features/dashboard/components/ListQ
 import { Toast } from '@/src/components/atoms/Toast'
 import { PullToRefreshIndicator } from '@/src/components/atoms/PullToRefreshIndicator'
 import { usePullToRefresh } from '@/src/hooks/usePullToRefresh'
-import { deleteShoppingList, fetchListShareMembers, publishListRealtimeEvent, publishUserListsRealtimeEvent, updateShoppingListName } from '@/src/features/dashboard/services/listDetailService'
-import { getListChannel } from '@/src/features/dashboard/services/realtimeService'
+import { deleteShoppingList, fetchListShareMembers, publishUserListsRealtimeEvent } from '@/src/features/dashboard/services/listDetailService'
 import { useTimedValue } from '@/src/hooks/useTimedValue'
 import { ListPageTransition } from '@/src/components/atoms/ListPageTransition'
 import { DashboardListCard } from '@/src/features/dashboard/components/DashboardListCard'
@@ -21,11 +20,15 @@ import { EmptyState, InlineAlert, ProtectedPageLoader } from '@/src/components/a
 import { CollectionPageHeader } from '@/src/components/organisms/CollectionPageHeader'
 import type { DashboardList, ShoppingList, ShoppingListShare } from '@/src/features/dashboard/types'
 import type { CollectionLoadResult } from '@/src/types/collection'
-import { createShoppingList, duplicateShoppingList, fetchListShares, fetchOwnLists, fetchSharedLists, fetchUserListPositions, mergeDashboardLists, publishDashboardListEvent, reconcileLists, reorderUserLists, sortDashboardLists } from '@/src/features/dashboard/services/listsService'
+import { createShoppingList, duplicateShoppingList, fetchListShares, fetchOwnLists, fetchSharedLists, fetchUserListPositions, mergeDashboardLists, publishDashboardListEvent, reconcileLists, sortDashboardLists } from '@/src/features/dashboard/services/listsService'
 import { useDashboardListsRealtime } from '@/src/features/dashboard/hooks/useDashboardListsRealtime'
 import { useDashboardListsDerivedState } from '@/src/features/dashboard/hooks/useDashboardListsDerivedState'
 import { useCachedCollection } from '@/src/hooks/useCachedCollection'
 import { isOfflineError } from '@/src/features/offline/services/connectivity'
+import type { ListChange, PendingOp } from '@/src/features/offline/types'
+import { applyPendingLists } from '@/src/features/offline/services/pendingOps'
+import { allLocalOpsSince, enqueueItemChange } from '@/src/features/offline/services/syncEngine'
+import { LISTS_CACHE_LEGACY_KEY, LISTS_CACHE_PREFIX } from '@/src/utils/localCache'
 import { downloadLists } from '@/src/features/offline/services/listDownloads'
 import { useSavedLists } from '@/src/features/offline/hooks/useSavedLists'
 import { useSyncStatus } from '@/src/features/offline/hooks/useSyncStatus'
@@ -33,7 +36,6 @@ import { useSortable } from '@/src/hooks/useSortable'
 import { useProtectedUser } from '@/src/hooks/useProtectedUser'
 
 const LISTS_MIN_REFETCH_GAP_MS = 8 * 1000
-const LISTS_CACHE_PREFIX = 'dashboard_lists_cache_v1:'
 
 export default function DashboardPage() {
   const router = useRouter()
@@ -47,6 +49,7 @@ export default function DashboardPage() {
   const { value: successMessage, show: showSuccess } = useTimedValue('', 1800)
   const closeQuickActions = useCallback(() => setQuickActionsList(null), [])
   const fetchDashboardLists = useCallback(async (userId: string): Promise<CollectionLoadResult<DashboardList>> => {
+    const startedAt = Date.now()
     const { data: ownLists, error: ownError } = await fetchOwnLists(userId)
 
     if (ownError) {
@@ -89,8 +92,10 @@ export default function DashboardPage() {
     if (positionsError && isOfflineError(positionsError)) return { error: positionsError }
     const positions = new Map((positionRows || []).map((row) => [row.list_id as string, row.position as number]))
 
-    void downloadLists(userId, mergedLists)
-    return { data: sortDashboardLists(mergedLists, positions) }
+    // Changes not sent yet, or sent while this was loading, stay on top.
+    const lists = applyPendingLists(sortDashboardLists(mergedLists, positions), allLocalOpsSince(startedAt))
+    void downloadLists(userId, lists)
+    return { data: lists }
   }, [])
 
   const {
@@ -103,12 +108,17 @@ export default function DashboardPage() {
   } = useCachedCollection<DashboardList>({
     userId: user?.id,
     cachePrefix: LISTS_CACHE_PREFIX,
-    legacyValueKey: 'lists',
+    legacyValueKey: LISTS_CACHE_LEGACY_KEY,
     minRefetchGapMs: LISTS_MIN_REFETCH_GAP_MS,
     load: fetchDashboardLists,
     reconcile: reconcileLists,
     refreshUser,
   })
+
+  // Changes recovered from the second copy, or that did not reach this page's copy.
+  useEffect(() => {
+    if (user?.id) setLists((current) => applyPendingLists(current, allLocalOpsSince(Infinity)))
+  }, [setLists, user?.id])
 
   const refreshLists = useCallback(() => loadLists({ force: true, keepCurrentUI: true }), [loadLists])
   const pullToRefresh = usePullToRefresh(refreshLists, { disabled: showCreateModal })
@@ -163,39 +173,18 @@ export default function DashboardPage() {
 
   const { filteredLists } = useDashboardListsDerivedState({ lists, search })
 
-  /** Tells the members of a list (and this user's other devices) that it changed. */
-  async function notifyListMembers(listId: string, action: string) {
-    if (!user) return
-    const { data: members } = await fetchListShareMembers(listId)
-    const memberIds = ((members as { user_id?: string }[] | null) ?? []).flatMap((member) => (member.user_id ? [member.user_id] : []))
-    await Promise.allSettled([
-      publishDashboardListEvent(user.id, listId, action),
-      ...memberIds.map((memberId) => publishUserListsRealtimeEvent(memberId, listId, action, user.id)),
-    ])
+  function saveListChange(change: Pick<PendingOp, 'listId' | 'itemId'> & ListChange) {
+    setError('')
+    const saved = enqueueItemChange({ ...change, productId: '' })
+    if (!saved) setError('No se pudo guardar el cambio: no queda espacio en este dispositivo.')
+    else setLists((current) => applyPendingLists(current, allLocalOpsSince(Infinity)))
+    return saved
   }
 
-  async function renameListQuick(list: DashboardList, name: string) {
-    setQuickActionBusy(true)
-    setError('')
-    const { error: renameError } = await updateShoppingListName(list.id, name)
-    setQuickActionBusy(false)
-    if (renameError) {
-      setError(renameError.message)
-      return
-    }
-    setLists((current) => current.map((currentList) => (currentList.id === list.id ? { ...currentList, name } : currentList)))
+  function renameListQuick(list: DashboardList, name: string) {
+    if (!saveListChange({ type: 'rename', name, listId: list.id, itemId: list.id })) return
     setQuickActionsList(null)
     showSuccess('Lista renombrada')
-    await Promise.allSettled([
-      publishListRealtimeEvent(getListChannel(list.id), 'list_changed', {
-        action: 'list_renamed',
-        list_name: name,
-        list_id: list.id,
-        user_id: user?.id,
-        timestamp: new Date().toISOString(),
-      }),
-      notifyListMembers(list.id, 'updated'),
-    ])
   }
 
   async function duplicateListQuick(list: DashboardList) {
@@ -240,21 +229,12 @@ export default function DashboardPage() {
   const searching = search.trim().length > 0
   const listIds = useMemo(() => lists.map((list) => list.id), [lists])
   const listsById = useMemo(() => new Map(lists.map((list) => [list.id, list])), [lists])
-  const reorderLists = useCallback(
-    async (orderedIds: string[]) => {
-      const previous = lists
-      setLists(orderedIds.flatMap((id) => listsById.get(id) ?? []))
-      const { error: reorderError } = await reorderUserLists(orderedIds)
-      if (reorderError) {
-        setLists(previous)
-        setError(isOfflineError(reorderError) ? 'Necesitas conexión para cambiar el orden.' : 'No se pudo guardar el orden de las listas. Inténtalo de nuevo.')
-      }
-    },
-    [lists, listsById, setError, setLists]
-  )
+  const reorderLists = (orderedIds: string[]) => {
+    saveListChange({ type: 'lists-order', orderedIds, listId: '', itemId: '' })
+  }
   const sortableLists = useSortable({
     ids: listIds,
-    onReorder: (orderedIds) => void reorderLists(orderedIds),
+    onReorder: reorderLists,
     disabled: searching,
   })
 
@@ -356,7 +336,7 @@ export default function DashboardPage() {
           onOpen={() => router.push(`/dashboard/${quickActionsList.id}`, { transitionTypes: ['list-open'] })}
           onShare={() => router.push(`/dashboard/${quickActionsList.id}#gestion`)}
           onDuplicate={() => void duplicateListQuick(quickActionsList)}
-          onRename={(name) => void renameListQuick(quickActionsList, name)}
+          onRename={(name) => renameListQuick(quickActionsList, name)}
           onDelete={() => void deleteListQuick(quickActionsList)}
         />
       )}

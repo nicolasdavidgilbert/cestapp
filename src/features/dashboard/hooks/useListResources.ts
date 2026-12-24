@@ -15,7 +15,7 @@ import {
 import { isOfflineError } from '@/src/features/offline/services/connectivity'
 import { attachProducts } from '@/src/features/offline/services/listDownloads'
 import { readListSnapshot, readProducts, removeListSnapshot, writeListSnapshot, writeProducts } from '@/src/features/offline/services/offlineStorage'
-import { applyPendingOps, applyPendingProducts } from '@/src/features/offline/services/pendingOps'
+import { applyPendingLists, applyPendingOps, applyPendingProducts } from '@/src/features/offline/services/pendingOps'
 import { localOpsSince, subscribeToSyncReload } from '@/src/features/offline/services/syncEngine'
 
 export function useListResources({ listId, userId }: { listId: string; userId?: string }) {
@@ -129,7 +129,7 @@ export function useListResources({ listId, userId }: { listId: string; userId?: 
       listProducts = (listProductsData as ProductSummary[]) || []
     }
 
-    const nextList = listRes.data as ShoppingList
+    const [nextList] = applyPendingLists([listRes.data as ShoppingList], localOpsSince(listId, startedAt))
     hasDataRef.current = true
     setList(nextList)
     setListNameDraft(nextList.name)

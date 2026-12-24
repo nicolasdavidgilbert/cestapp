@@ -23,14 +23,13 @@ import { useUndoToast } from '@/src/hooks/useUndoToast'
 import { ProtectedPageLoader } from '@/src/components/atoms/AsyncPageState'
 import { useProtectedUser } from '@/src/hooks/useProtectedUser'
 import { useTimedValue } from '@/src/hooks/useTimedValue'
-import type { DashboardTab, DashboardTabDefinition, InviteExpiryOption, InviteLink, ListChangedRealtimePayload, ListItem, RealtimeEventPayload, ShareByEmailResult, ShoppingList, ShoppingListShare } from '@/src/features/dashboard/types'
+import type { DashboardTab, DashboardTabDefinition, InviteExpiryOption, InviteLink, ListChangedRealtimePayload, ListItem, RealtimeEventPayload, ShareByEmailResult, ShoppingListShare } from '@/src/features/dashboard/types'
 import { getListChannel } from '@/src/features/dashboard/services/realtimeService'
 import { parseOptionalPrice } from '@/src/utils/productValues'
 import { firstRpcRow } from '@/src/utils/rpc'
-import { isOfflineError } from '@/src/features/offline/services/connectivity'
 import { applyPendingOps, applyPriceToItems, applyPriceToProducts } from '@/src/features/offline/services/pendingOps'
-import { localOpsSince } from '@/src/features/offline/services/syncEngine'
-import { createInviteLinkRecord, reorderListItems, deleteListShare, deleteShoppingList, formatInviteStatus, getInviteExpiryDate, inviteExpiryOptions, publishListRealtimeEvent, publishUserListsRealtimeEvent, revokeInviteLinkRecord, shareListWithEmail, updateShoppingListName } from '@/src/features/dashboard/services/listDetailService'
+import { enqueueItemChange, localOpsSince } from '@/src/features/offline/services/syncEngine'
+import { createInviteLinkRecord, deleteListShare, deleteShoppingList, formatInviteStatus, getInviteExpiryDate, inviteExpiryOptions, publishListRealtimeEvent, publishUserListsRealtimeEvent, revokeInviteLinkRecord, shareListWithEmail } from '@/src/features/dashboard/services/listDetailService'
 
 
 export default function ListDetailPage() {
@@ -70,7 +69,6 @@ export default function ListDetailPage() {
   const [activeTab, setActiveTab] = useState<DashboardTab>(() =>
     typeof window !== 'undefined' && window.location.hash === '#gestion' ? 'settings' : 'products'
   )
-  const [savingListName, setSavingListName] = useState(false)
   const [shareEmail, setShareEmail] = useState('')
   const [sharingEmail, setSharingEmail] = useState(false)
   const [productSearch, setProductSearch] = useState('')
@@ -357,32 +355,19 @@ export default function ListDetailPage() {
     }
   }
 
-  async function updateListName() {
+  function updateListName() {
     if (!canManageMembers || !list) return
-    const nextName = listNameDraft.trim()
-    if (!nextName) return
-    if (nextName === list.name) return
+    const name = listNameDraft.trim()
+    if (!name || name === list.name) return
 
-    setSavingListName(true)
     setError('')
-    const { data, error } = await updateShoppingListName(list.id, nextName)
-
-    if (error) {
-      setError(error.message)
-      setSavingListName(false)
+    if (!enqueueItemChange({ type: 'rename', name, listId, itemId: listId, productId: '' })) {
+      setError('No se pudo guardar el cambio: no queda espacio en este dispositivo.')
       return
     }
-
-    if (data) {
-      const updatedList = data as ShoppingList
-      setList(updatedList)
-      setListNameDraft(updatedList.name)
-      await publishListEvent('list_changed', { action: 'list_renamed', list_name: nextName })
-      await publishUserListsEvent(user!.id, 'updated')
-      await Promise.all(members.map((member) => publishUserListsEvent(member.user_id, 'updated')))
-    }
-
-    setSavingListName(false)
+    setList({ ...list, name })
+    setListNameDraft(name)
+    showSuccess('Nombre actualizado')
   }
 
   async function removeMember(member: ShoppingListShare) {
@@ -512,24 +497,16 @@ export default function ListDetailPage() {
   // removed meanwhile, the modal closes with it.
   const detailItem = itemDetail ? items.find((item) => item.id === itemDetail.itemId) ?? null : null
 
-  // Manual order, shared with the list's members: applied at once, saved in
-  // one call and broadcast; undone if it cannot be saved.
+  // Manual order, shared with the list's members: applied at once.
   const reorderItems = useCallback(
-    async (orderedIds: string[]) => {
-      const previous = items
-      const positions = new Map(orderedIds.map((id, index) => [id, index]))
-      setItems((current) =>
-        current.map((item) => (positions.has(item.id) ? { ...item, position: positions.get(item.id) } : item))
-      )
-      const { error: reorderError } = await reorderListItems(listId, orderedIds)
-      if (reorderError) {
-        setItems(previous)
-        setError(isOfflineError(reorderError) ? 'Necesitas conexión para cambiar el orden.' : 'No se pudo guardar el orden de los productos. Inténtalo de nuevo.')
+    (orderedIds: string[]) => {
+      if (!enqueueItemChange({ type: 'order', orderedIds, listId, itemId: listId, productId: '' })) {
+        setError('No se pudo guardar el orden: no queda espacio en este dispositivo.')
         return
       }
-      await publishListEvent('list_changed', { action: 'items_reordered', ordered_item_ids: orderedIds })
+      setItems((current) => applyPendingOps(current, localOpsSince(listId, Infinity)))
     },
-    [items, listId, publishListEvent, setError, setItems]
+    [listId, setError, setItems]
   )
   const pendingIds = useMemo(() => uncheckedItems.map((item) => item.id), [uncheckedItems])
   const checkedIds = useMemo(() => checkedItems.map((item) => item.id), [checkedItems])
@@ -537,11 +514,11 @@ export default function ListDetailPage() {
   // Each section is reordered on its own; the saved order keeps "Por comprar" first.
   const pendingSortable = useSortable({
     ids: pendingIds,
-    onReorder: (orderedIds) => void reorderItems([...orderedIds, ...checkedIds]),
+    onReorder: (orderedIds) => reorderItems([...orderedIds, ...checkedIds]),
   })
   const checkedSortable = useSortable({
     ids: checkedIds,
-    onReorder: (orderedIds) => void reorderItems([...pendingIds, ...orderedIds]),
+    onReorder: (orderedIds) => reorderItems([...pendingIds, ...orderedIds]),
   })
 
   useListRealtime({
@@ -812,12 +789,12 @@ export default function ListDetailPage() {
                       {canManageMembers && (
                         <PrimaryButton
                           type="button"
-                          onClick={() => void updateListName()}
-                          disabled={savingListName || !listNameDraft.trim()}
+                          onClick={() => updateListName()}
+                          disabled={!listNameDraft.trim()}
                           tone="foreground"
                           className="shrink-0 px-8 py-3 text-sm"
                         >
-                          {savingListName ? 'Guardando...' : 'Actualizar'}
+                          Actualizar
                         </PrimaryButton>
                       )}
                     </div>

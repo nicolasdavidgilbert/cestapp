@@ -1,12 +1,13 @@
 import { getCurrentAccessToken, getSupabaseClient } from '@/src/services/supabase'
 import type { ListItem } from '@/src/features/dashboard/types'
-import { setProductPrice } from '@/src/features/dashboard/services/listDetailService'
+import { fetchListShareMembers, reorderListItems, setProductPrice, updateShoppingListName } from '@/src/features/dashboard/services/listDetailService'
 import { insertProduct, insertStartingPrice } from '@/src/features/products/services/productsService'
-import { getListChannel, publishRealtimeEvent } from '@/src/features/dashboard/services/realtimeService'
+import { reorderUserLists } from '@/src/features/dashboard/services/listsService'
+import { getListChannel, publishRealtimeEvent, publishUserListsChanged } from '@/src/features/dashboard/services/realtimeService'
 import type { NewPendingOp, PendingOp } from '@/src/features/offline/types'
 import { isOfflineError, isReachable, subscribeToConnectivity } from '@/src/features/offline/services/connectivity'
-import { applyPendingOps, applyPendingProducts, countPendingChanges, mergePendingOp, nextPendingOp } from '@/src/features/offline/services/pendingOps'
-import { readListSnapshot, readOutbox, restoreOutbox, savedListIds, updateSavedProducts, writeListSnapshot, writeOutbox } from '@/src/features/offline/services/offlineStorage'
+import { applyPendingLists, applyPendingOps, applyPendingProducts, countPendingChanges, mergePendingOp, nextPendingOp } from '@/src/features/offline/services/pendingOps'
+import { readListSnapshot, readOutbox, restoreOutbox, savedListIds, updateSavedLists, updateSavedProducts, writeListSnapshot, writeOutbox } from '@/src/features/offline/services/offlineStorage'
 
 export type SyncStatus = {
   offline: boolean
@@ -28,6 +29,8 @@ const SEND_TIMEOUT_MS = 12_000
 const RETRY_BASE_MS = 5_000
 const RETRY_MAX_MS = 60_000
 const MAX_ATTEMPTS_ON_CONFLICT = 5
+/** Failures of the server in one run before leaving the rest for later. */
+const MAX_STUCK = 3
 const CONFIRMED_KEPT = 200
 const INITIAL_STATUS: SyncStatus = { offline: false, pending: 0, syncing: false, notice: '' }
 
@@ -113,6 +116,8 @@ export function enqueueItemChange(change: NewPendingOp) {
   const itemId = movedItems.get(change.itemId) ?? change.itemId
   const queue = mergePendingOp(readOutbox(userId), { ...change, itemId }, sendingId, crypto.randomUUID(), new Date().toISOString())
   if (!writeOutbox(userId, queue)) return false
+  // Other screens read it from there, also without a connection.
+  saveOnDevice(userId, queue)
   refreshStatus()
   void flushPendingOps()
   return true
@@ -120,10 +125,17 @@ export function enqueueItemChange(change: NewPendingOp) {
 
 /** Local changes a load that started at `since` may not include. Products and prices are shared by all the lists. */
 export function localOpsSince(listId: string | null, since: number) {
+  return allLocalOpsSince(since).filter((op) => op.listId === listId || isOfProduct(op))
+}
+
+export function allLocalOpsSince(since: number): PendingOp[] {
   if (!userId) return []
-  return [...confirmed.filter((entry) => entry.at >= since).map((entry) => entry.op), ...readOutbox(userId)].filter(
-    (op) => op.listId === listId || op.type === 'price' || op.type === 'product'
-  )
+  return [...confirmed.filter((entry) => entry.at >= since).map((entry) => entry.op), ...readOutbox(userId)]
+}
+
+/** Seen in every list that has the product, and in the catalogue. */
+function isOfProduct(op: PendingOp) {
+  return op.type === 'product' || op.type === 'price'
 }
 
 function classifyError(error: { message?: string; code?: string }, httpStatus: number): SendResult {
@@ -177,36 +189,77 @@ async function sendOp(op: PendingOp): Promise<SendResult> {
     return error ? classifyError(error, httpStatus) : { kind: 'done' }
   }
 
+  if (op.type === 'rename') {
+    const { data, error, status: httpStatus } = await updateShoppingListName(op.listId, op.name).abortSignal(signal)
+    if (error) return classifyError(error, httpStatus)
+    return data.length > 0 ? { kind: 'done' } : { kind: 'gone' }
+  }
+
+  if (op.type === 'order' || op.type === 'lists-order') {
+    const request = op.type === 'order' ? reorderListItems(op.listId, op.orderedIds) : reorderUserLists(op.orderedIds)
+    const { error, status: httpStatus } = await request.abortSignal(signal)
+    return error ? classifyError(error, httpStatus) : { kind: 'done' }
+  }
+
   const values = op.type === 'checked' ? { checked: op.checked } : { quantity: op.quantity }
   const { data, error, status: httpStatus } = await items().update(values).eq('id', op.itemId).select('id').abortSignal(signal)
   if (error) return classifyError(error, httpStatus)
   return data.length > 0 ? { kind: 'done' } : { kind: 'gone' }
 }
 
-/** Tells the other members, in order and without holding up the queue. */
-function publishOp(op: PendingOp, senderId: string, item?: ListItem) {
-  // A product is only the user's until it is added to a list.
-  if (op.type === 'product') return
-  const base = { list_id: op.listId, user_id: senderId, item_id: op.itemId, product_id: op.productId, timestamp: new Date().toISOString() }
-  const payload =
-    op.type === 'add'
-      ? { ...base, action: 'item_added', item, product: op.product }
-      : op.type === 'checked'
-        ? { ...base, action: 'item_checked', checked: op.checked }
-        : op.type === 'quantity'
-          ? { ...base, action: 'item_quantity', quantity: op.quantity }
-          : op.type === 'price'
-            ? { ...base, action: 'product_price', price: op.price }
-            : { ...base, action: 'item_removed' }
-  publishing = publishing.then(() => publishRealtimeEvent(getListChannel(op.listId), 'list_changed', payload)).catch(() => undefined)
+/** What the members of the list see at once; null if the change is only the user's. */
+function describeOp(op: PendingOp, item?: ListItem) {
+  switch (op.type) {
+    case 'add':
+      return { action: 'item_added', item, product: op.product }
+    case 'checked':
+      return { action: 'item_checked', checked: op.checked }
+    case 'quantity':
+      return { action: 'item_quantity', quantity: op.quantity }
+    case 'price':
+      return { action: 'product_price', price: op.price }
+    case 'remove':
+      return { action: 'item_removed' }
+    case 'rename':
+      return { action: 'list_renamed', list_name: op.name }
+    case 'order':
+      return { action: 'items_reordered', ordered_item_ids: op.orderedIds }
+    // A product is only the user's until it is added to a list.
+    case 'product':
+    case 'lists-order':
+      return null
+  }
 }
 
-function applyToSnapshot(owner: string, op: PendingOp) {
-  if (op.type === 'product' || op.type === 'price') updateSavedProducts(owner, (products) => applyPendingProducts(products, [op]))
-  if (op.type === 'product') return
-  for (const listId of op.type === 'price' ? savedListIds(owner) : [op.listId]) {
+/** Has the dashboards of the members, and the user's other devices, reload. */
+async function notifyMembers(listId: string, senderId: string, action: string) {
+  const { data } = await fetchListShareMembers(listId)
+  const members = ((data as { user_id?: string }[] | null) ?? []).flatMap((member) => (member.user_id ? [member.user_id] : []))
+  await Promise.allSettled([senderId, ...members].map((memberId) => publishUserListsChanged(memberId, listId, action, senderId)))
+}
+
+/** Tells the other members, in order and without holding up the queue. */
+function publishOp(op: PendingOp, senderId: string, item?: ListItem) {
+  const change = describeOp(op, item)
+  if (!change) return
+  const ids = op.productId ? { item_id: op.itemId, product_id: op.productId } : {}
+  const payload = { list_id: op.listId, user_id: senderId, ...ids, timestamp: new Date().toISOString(), ...change }
+  publishing = publishing
+    .then(() => publishRealtimeEvent(getListChannel(op.listId), 'list_changed', payload))
+    .then(() => (op.type === 'rename' ? notifyMembers(op.listId, senderId, 'updated') : undefined))
+    .catch(() => undefined)
+}
+
+/** Brings what is saved on the device up to date with these changes. */
+function saveOnDevice(owner: string, ops: PendingOp[]) {
+  if (ops.some(isOfProduct)) updateSavedProducts(owner, (products) => applyPendingProducts(products, ops))
+  if (ops.some((op) => op.type === 'rename' || op.type === 'lists-order')) updateSavedLists(owner, (lists) => applyPendingLists(lists, ops))
+  const listIds = ops.some((op) => op.type === 'price') ? savedListIds(owner) : new Set(ops.map((op) => op.listId).filter(Boolean))
+  for (const listId of listIds) {
     const snapshot = readListSnapshot(owner, listId)
-    if (snapshot) writeListSnapshot(owner, { ...snapshot, items: applyPendingOps(snapshot.items, [op]) })
+    if (!snapshot) continue
+    const own = ops.filter((op) => op.listId === listId || isOfProduct(op))
+    writeListSnapshot(owner, { list: applyPendingLists([snapshot.list], own)[0], items: applyPendingOps(snapshot.items, own) })
   }
 }
 
@@ -219,9 +272,11 @@ function scheduleRetry() {
 async function sendQueue(owner: string) {
   let refreshed = false
   let needsReload = false
+  // Changes the server could not take now: the others do not wait for them.
+  const stuck = new Set<string>()
 
   while (userId === owner && isReachable() && getCurrentAccessToken()) {
-    const op = nextPendingOp(readOutbox(owner))
+    const op = nextPendingOp(readOutbox(owner), stuck)
     if (!op) break
 
     // Noted before sending: if the app dies now, the server may already have it.
@@ -240,15 +295,19 @@ async function sendQueue(owner: string) {
       break
     }
     if (result.kind === 'retry') {
-      scheduleRetry()
-      break
+      stuck.add(op.id)
+      if (stuck.size >= MAX_STUCK) break
+      continue
     }
 
-    retryCount = 0
     let queue = readOutbox(owner).filter((queued) => queued.id !== op.id)
     if (result.kind === 'moved') {
       movedItems.set(op.itemId, result.itemId)
-      queue = queue.map((queued) => (queued.itemId === op.itemId ? { ...queued, itemId: result.itemId } : queued))
+      queue = queue.map((queued) => {
+        if (queued.itemId === op.itemId) return { ...queued, itemId: result.itemId }
+        if (queued.type !== 'order') return queued
+        return { ...queued, orderedIds: queued.orderedIds.map((id) => (id === op.itemId ? result.itemId : id)) }
+      })
     }
     if (result.kind === 'refused' && op.type === 'add') queue = queue.filter((queued) => queued.itemId !== op.itemId || queued.type === 'price')
     // Nothing else of a product that could not be created can work.
@@ -257,7 +316,7 @@ async function sendQueue(owner: string) {
 
     if (result.kind === 'done') {
       confirmed = [...confirmed.slice(-CONFIRMED_KEPT), { op, at: Date.now() }]
-      applyToSnapshot(owner, op)
+      saveOnDevice(owner, [op, ...queue])
       // Without the saved item (answer lost) the others reload the whole list.
       publishOp(op, owner, result.item)
     } else {
@@ -272,10 +331,12 @@ async function sendQueue(owner: string) {
     refreshStatus()
   }
 
+  if (stuck.size > 0) scheduleRetry()
+  else if (readOutbox(owner).length === 0) retryCount = 0
   if (needsReload && userId === owner) requestSyncReload()
 }
 
-/** Sends the waiting changes: new products first, the rest in order. Only one run at a time, also across tabs. */
+/** Sends the waiting changes, in the order of `nextPendingOp`. Only one run at a time, also across tabs. */
 export async function flushPendingOps() {
   if (running) {
     runAgain = true

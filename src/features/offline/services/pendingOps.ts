@@ -1,4 +1,4 @@
-import type { ListItem } from '@/src/features/dashboard/types'
+import type { ListItem, ShoppingList } from '@/src/features/dashboard/types'
 import type { NewPendingOp, PendingOp } from '@/src/features/offline/types'
 import type { ProductSummary } from '@/src/types/product'
 
@@ -23,12 +23,51 @@ export function applyPendingProducts<T extends ProductSummary>(products: T[], op
   }, products)
 }
 
+/** The same for the lists themselves: names and the user's own order. Safe to repeat. */
+export function applyPendingLists<T extends ShoppingList>(lists: T[], ops: PendingOp[]): T[] {
+  return ops.reduce((next, op) => {
+    if (op.type === 'rename') return next.map((list) => (list.id === op.listId ? { ...list, name: op.name } : list))
+    if (op.type === 'lists-order') {
+      const positions = new Map(op.orderedIds.map((id, index) => [id, index]))
+      // Lists without a place yet go first, as when they come from the server.
+      return [...next].sort((a, b) => (positions.get(a.id) ?? -1) - (positions.get(b.id) ?? -1))
+    }
+    return next
+  }, lists)
+}
+
 /**
- * New products go before anything else: they are what matters most to keep,
- * and the rest (adding them to a list, their price) needs them to exist.
+ * What is sent first. New products matter most and the rest needs them. The
+ * shopping itself shares one step because its own order counts: removing and
+ * adding again is not adding and removing. The order of things needs them there.
  */
-export function nextPendingOp(queue: PendingOp[]): PendingOp | undefined {
-  return queue.find((op) => op.type === 'product') ?? queue[0]
+const SEND_STEP: Record<PendingOp['type'], number> = {
+  product: 1,
+  add: 3,
+  checked: 3,
+  quantity: 3,
+  price: 3,
+  remove: 3,
+  rename: 4,
+  order: 5,
+  'lists-order': 5,
+}
+
+/** Whether `op` would fail or be lost if it went before `earlier`. */
+function needs(op: PendingOp, earlier: PendingOp) {
+  if (op.type === 'order') return SEND_STEP[earlier.type] === 3 && earlier.listId === op.listId
+  if (op.type === 'lists-order' || op.type === 'rename') return false
+  return earlier.productId === op.productId && (earlier.type === 'product' || earlier.listId === op.listId)
+}
+
+/** The next change to send. Those in `stuck` failed just now: they hold up only what needs them. */
+export function nextPendingOp(queue: PendingOp[], stuck: ReadonlySet<string> = new Set()): PendingOp | undefined {
+  const waiting: PendingOp[] = []
+  for (const op of [...queue].sort((a, b) => SEND_STEP[a.type] - SEND_STEP[b.type])) {
+    if (!stuck.has(op.id) && !waiting.some((earlier) => needs(op, earlier))) return op
+    waiting.push(op)
+  }
+  return undefined
 }
 
 /** Changes as the user made them: creating a product inside a list is one, not two. */
@@ -77,6 +116,11 @@ export function applyPendingOps(items: ListItem[], ops: PendingOp[]): ListItem[]
       case 'price':
         next = applyPriceToItems(next, op.productId, op.price)
         break
+      case 'order': {
+        const positions = new Map(op.orderedIds.map((id, index) => [aliases.get(id) ?? id, index]))
+        next = next.map((item) => (positions.has(item.id) ? { ...item, position: positions.get(item.id) } : item))
+        break
+      }
       case 'remove':
         next = next.filter((item) => item.id !== itemId)
         break

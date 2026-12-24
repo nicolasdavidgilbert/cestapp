@@ -105,8 +105,7 @@ export function updateShoppingListName(listId: string, name: string) {
     .from('shopping_lists')
     .update({ name, updated_at: new Date().toISOString() })
     .eq('id', listId)
-    .select()
-    .single()
+    .select('id')
 }
 
 export function deleteListShare(shareId: string) {

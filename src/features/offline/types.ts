@@ -15,6 +15,14 @@ export type ItemChange =
   /** Of the product, so it changes in every list that has it. */
   | { type: 'price'; price: number }
   | { type: 'remove' }
+  /** Of a list: `itemId` is the list's own id, and there is no product. */
+  | { type: 'rename'; name: string }
+  | { type: 'order'; orderedIds: string[] }
+  /** The user's own order of their lists: `listId` is empty. */
+  | { type: 'lists-order'; orderedIds: string[] }
+
+/** Changes to a list or to their order, made from the dashboard. */
+export type ListChange = Extract<ItemChange, { type: 'rename' | 'lists-order' }>
 
 export type PendingOp = ItemChange & {
   id: string

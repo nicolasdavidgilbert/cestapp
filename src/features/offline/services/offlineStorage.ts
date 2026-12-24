@@ -1,13 +1,14 @@
 import type { User } from '@/src/types/auth'
 import type { ProductRecord, ProductSummary } from '@/src/types/product'
 import { backUpOutbox, deleteOutboxBackup, readOutboxBackup, type StoredOutbox } from '@/src/features/offline/services/outboxBackup'
-import { PRODUCTS_CACHE_LEGACY_KEY, PRODUCTS_CACHE_PREFIX, readLocalCache, writeLocalCache } from '@/src/utils/localCache'
+import { LISTS_CACHE_LEGACY_KEY, LISTS_CACHE_PREFIX, PRODUCTS_CACHE_LEGACY_KEY, PRODUCTS_CACHE_PREFIX, readLocalCache, writeLocalCache } from '@/src/utils/localCache'
+import type { DashboardList } from '@/src/features/dashboard/types'
 import type { ListSnapshot, PendingOp } from '@/src/features/offline/types'
 
 const PREFIX = 'cesta_offline_v1:'
 const USER_KEY = PREFIX + 'user'
 // Kept by useCachedCollection, also personal data.
-const COLLECTION_CACHE_PREFIXES = ['dashboard_lists_cache_v1:', PRODUCTS_CACHE_PREFIX]
+const COLLECTION_CACHE_PREFIXES = [LISTS_CACHE_PREFIX, PRODUCTS_CACHE_PREFIX]
 
 const savedListsListeners = new Set<() => void>()
 
@@ -127,6 +128,11 @@ export function updateSavedProducts(userId: string, update: <T extends ProductSu
   if (summaries) writeProducts(userId, update(summaries))
   const records = readLocalCache<ProductRecord[]>(PRODUCTS_CACHE_PREFIX + userId, PRODUCTS_CACHE_LEGACY_KEY)
   if (records) writeLocalCache(PRODUCTS_CACHE_PREFIX + userId, update(records), PRODUCTS_CACHE_LEGACY_KEY)
+}
+
+export function updateSavedLists(userId: string, update: (lists: DashboardList[]) => DashboardList[]) {
+  const lists = readLocalCache<DashboardList[]>(LISTS_CACHE_PREFIX + userId, LISTS_CACHE_LEGACY_KEY)
+  if (lists) writeLocalCache(LISTS_CACHE_PREFIX + userId, update(lists), LISTS_CACHE_LEGACY_KEY)
 }
 
 export function readListSnapshot(userId: string, listId: string) {
