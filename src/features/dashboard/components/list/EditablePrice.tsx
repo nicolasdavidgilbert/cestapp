@@ -25,7 +25,7 @@ export function EditablePrice({ price, onChange }: EditablePriceProps) {
 
   const save = () => {
     if (draft === null) return
-    // Left empty: keeps the price it had.
+    // Left empty: stays as it was.
     if (!draft.trim()) return stopEditing()
     const next = parseShoppingPrice(draft)
     if (next === undefined) {
@@ -61,10 +61,10 @@ export function EditablePrice({ price, onChange }: EditablePriceProps) {
           <button
             type="button"
             onClick={() => setDraft(price === null ? '' : price.toFixed(2).replace('.', ','))}
-            aria-label={price === null ? 'Poner precio' : `Cambiar precio, ahora ${formatPrice(price)}`}
-            className="text-left after:absolute after:inset-0 after:rounded-2xl"
+            aria-label={price === null ? 'Añadir precio' : `Cambiar precio, ahora ${formatPrice(price)}`}
+            className={`text-left after:absolute after:inset-0 after:rounded-2xl ${price === null ? 'text-secondary' : ''}`}
           >
-            {price === null ? 'Sin precio' : formatPrice(price)}
+            {price === null ? '+ Añadir' : formatPrice(price)}
           </button>
         </dd>
       </div>
@@ -94,7 +94,10 @@ export function EditablePrice({ price, onChange }: EditablePriceProps) {
               setInvalid(false)
             }}
             onFocus={(event) => event.target.select()}
-            onBlur={save}
+            // Still empty, it stays open: some keyboards take the focus for a moment.
+            onBlur={() => {
+              if (draft.trim()) save()
+            }}
             onKeyDown={handleKeyDown}
             aria-invalid={invalid}
             aria-describedby={invalid ? errorId : undefined}
