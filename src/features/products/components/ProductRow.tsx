@@ -27,7 +27,7 @@ export function ProductRow({ product, onOpen, onAddToList, onRestore, onArchive,
       <div
         {...gestures}
         style={swipe.style}
-        className="relative flex touch-pan-y items-center gap-1 rounded-2xl border border-border bg-muted/20 pr-2 transition-all select-none [-webkit-touch-callout:none] hover:border-secondary/30 hover:bg-muted/40"
+        className="relative flex touch-pan-y items-center gap-1 rounded-2xl border border-border bg-muted/20 pr-2 backdrop-blur-sm transition-all select-none [-webkit-touch-callout:none] hover:border-secondary/30 hover:bg-muted/40 active:scale-[0.99]"
       >
         <button type="button" onClick={() => onOpen(product)} className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-4 text-left">
           <span className="min-w-0 flex-1">
