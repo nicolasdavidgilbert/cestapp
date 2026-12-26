@@ -62,7 +62,7 @@ export async function downloadLists(userId: string, lists: ShoppingList[]) {
     if (error || !isCurrent()) return
     const records = applyPendingProducts(data as ProductRecord[], localOpsSince(null, startedAt))
     writeLocalCache(PRODUCTS_CACHE_PREFIX + userId, records, PRODUCTS_CACHE_LEGACY_KEY)
-    const summaries = records.map(({ id, title, current_price }) => ({ id, title, current_price }))
+    const summaries = records.map(({ id, title, current_price, archived_at }) => ({ id, title, current_price, archived_at }))
     writeProducts(userId, summaries.sort((a, b) => a.title.localeCompare(b.title, 'es')))
   })
   await Promise.all([products, ...Array.from({ length: PARALLEL }, worker)])

@@ -25,6 +25,9 @@ export function applyPendingProducts<T extends ProductSummary>(products: T[], op
         return { ...product, ...details }
       })
     }
+    if (op.type === 'product-archived') {
+      return next.map((product) => (product.id === op.productId ? { ...product, archived_at: op.archived ? op.at : null } : product))
+    }
     if (op.type !== 'product' || next.some((product) => product.id === op.productId)) return next
     // A full record, so it is valid for the catalogue and for the shorter summaries.
     return [op.product as ProductSummary as T, ...next]
@@ -65,6 +68,7 @@ const SEND_STEP: Record<PendingOp['type'], number> = {
   price: 3,
   remove: 3,
   'product-details': 4,
+  'product-archived': 4,
   rename: 4,
   theme: 4,
   order: 5,

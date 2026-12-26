@@ -2,6 +2,7 @@
 
 import { useMemo } from 'react'
 import type { ListDerivedState, ListDerivedStateInput } from '@/src/features/dashboard/types'
+import { matchesSearch } from '@/src/utils/searchText'
 import { compareListItems } from '@/src/features/dashboard/services/listsService'
 
 export function useListDerivedState({ items, products, productSearch }: ListDerivedStateInput): ListDerivedState {
@@ -16,11 +17,9 @@ export function useListDerivedState({ items, products, productSearch }: ListDeri
     const total = items.reduce((sum, item) => sum + (item.product?.current_price || 0) * item.quantity, 0)
     const remainingTotal = Math.max(total - checkedTotal, 0)
     const progress = total > 0 ? (checkedTotal / total) * 100 : 0
-    const normalizedProductSearch = productSearch.trim().toLowerCase()
-    const filteredProducts = normalizedProductSearch
-      ? products.filter((product) => product.title.toLowerCase().includes(normalizedProductSearch))
-      : products
-    const suggestedProducts = products
+    const productsInUse = products.filter((product) => !product.archived_at)
+    const filteredProducts = productsInUse.filter((product) => matchesSearch(productSearch, product.title))
+    const suggestedProducts = productsInUse
       .filter((product) => !items.some((item) => item.product_id === product.id))
       .slice(0, 3)
 

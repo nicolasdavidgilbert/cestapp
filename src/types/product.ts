@@ -4,6 +4,8 @@ export type ProductSummary = {
   current_price: number | null
   /** Only in the products of a list; undefined if it is not known yet. */
   description?: string | null
+  /** Only of the user's own products: when they put it away. */
+  archived_at?: string | null
 }
 
 export type ProductRecord = ProductSummary & {

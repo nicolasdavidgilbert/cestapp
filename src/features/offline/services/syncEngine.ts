@@ -2,7 +2,7 @@ import { getCurrentAccessToken, getSupabaseClient } from '@/src/services/supabas
 import type { ThemePreference } from '@/src/types/auth'
 import type { ListItem } from '@/src/features/dashboard/types'
 import { deleteShoppingList, fetchListShareMembers, reorderListItems, setProductPrice, updateShoppingListName } from '@/src/features/dashboard/services/listDetailService'
-import { insertProduct, insertStartingPrice, updateProductDetails } from '@/src/features/products/services/productsService'
+import { insertProduct, insertStartingPrice, updateProductArchived, updateProductDetails } from '@/src/features/products/services/productsService'
 import { insertList, insertListItems, reorderUserLists } from '@/src/features/dashboard/services/listsService'
 import { getListChannel, publishRealtimeEvent, publishUserListsChanged } from '@/src/features/dashboard/services/realtimeService'
 import type { NewPendingOp, PendingOp } from '@/src/features/offline/types'
@@ -151,7 +151,7 @@ export function isListUnsent(listId: string) {
 
 /** Seen in every list that has the product, and in the catalogue. */
 function isOfProduct(op: PendingOp) {
-  return op.type === 'product' || op.type === 'product-details' || op.type === 'price'
+  return op.type === 'product' || op.type === 'product-details' || op.type === 'product-archived' || op.type === 'price'
 }
 
 /** The theme chosen on this device that the account may not have yet. */
@@ -170,6 +170,7 @@ function refusedNotice(op: PendingOp) {
   if (op.type === 'product') return `No se pudo crear «${op.product.title}».`
   if (op.type === 'list') return `No se pudo crear la lista «${op.list.name}».`
   if (op.type === 'delete-list') return 'No se pudo eliminar la lista.'
+  if (op.type === 'product-archived') return op.archived ? 'No se pudo archivar el producto.' : 'No se pudo recuperar el producto.'
   if (op.type === 'theme') return 'No se pudo guardar el tema en tu cuenta.'
   return 'Un cambio no se pudo guardar: ya no tienes acceso a la lista o el producto no existe.'
 }
@@ -216,6 +217,12 @@ async function sendOp(op: PendingOp): Promise<SendResult> {
 
   if (op.type === 'product-details') {
     const { data, error, status: httpStatus } = await updateProductDetails(op.productId, op.title, op.description).abortSignal(signal)
+    if (error) return classifyError(error, httpStatus)
+    return data.length > 0 ? { kind: 'done' } : { kind: 'gone' }
+  }
+
+  if (op.type === 'product-archived') {
+    const { data, error, status: httpStatus } = await updateProductArchived(op.productId, op.archived ? op.at : null).abortSignal(signal)
     if (error) return classifyError(error, httpStatus)
     return data.length > 0 ? { kind: 'done' } : { kind: 'gone' }
   }
@@ -294,6 +301,7 @@ function describeOp(op: PendingOp, item?: ListItem) {
     // A product is only the user's until it is added to a list, and so is a new list until it is shared.
     case 'product':
     case 'product-details':
+    case 'product-archived':
     case 'theme':
     case 'list':
     case 'delete-list':

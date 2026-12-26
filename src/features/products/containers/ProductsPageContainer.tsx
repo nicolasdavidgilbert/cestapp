@@ -5,11 +5,16 @@ import { useRouter } from 'next/navigation'
 import MobileDashboardNav from '@/src/layout/MobileDashboardNav'
 import { ProductCreateModal } from '@/src/features/products/components/ProductCreateModal'
 import { ProductEditorModal } from '@/src/features/products/components/ProductEditorModal'
-import { ProductCard } from '@/src/features/products/components/ProductCard'
+import { ProductRow } from '@/src/features/products/components/ProductRow'
+import { AddToListModal } from '@/src/features/products/components/AddToListModal'
+import { Toast } from '@/src/components/atoms/Toast'
+import { UndoToast } from '@/src/components/atoms/UndoToast'
+import { useTimedValue } from '@/src/hooks/useTimedValue'
+import { useUndoToast } from '@/src/hooks/useUndoToast'
 import { FloatingActionButton } from '@/src/components/atoms/FloatingActionButton'
 import { EmptyState, InlineAlert, ProtectedPageLoader } from '@/src/components/atoms/AsyncPageState'
 import { CollectionPageHeader } from '@/src/components/organisms/CollectionPageHeader'
-import type { PriceHistory, ProductHistoryEditMap } from '@/src/features/products/types'
+import type { PriceHistory, ProductHistoryEditMap, ProductSort } from '@/src/features/products/types'
 import type { ProductRecord } from '@/src/types/product'
 import type { CollectionLoadResult } from '@/src/types/collection'
 import { isAuthErrorMessage } from '@/src/utils/authErrors'
@@ -26,11 +31,32 @@ import { useProtectedUser } from '@/src/hooks/useProtectedUser'
 import { createProductRecord, parseOptionalPrice, parseRequiredPrice, parseShoppingPrice } from '@/src/utils/productValues'
 
 const PRODUCTS_MIN_REFETCH_GAP_MS = 8 * 1000
+const SORT_STORAGE_KEY = 'catalog_sort'
+const SORT_OPTIONS: { value: ProductSort; label: string }[] = [
+  { value: 'recent', label: 'Últimos cambios' },
+  { value: 'title', label: 'Nombre (A-Z)' },
+  { value: 'cheapest', label: 'Más baratos primero' },
+  { value: 'dearest', label: 'Más caros primero' },
+]
+
+function readSavedSort(): ProductSort {
+  try {
+    const saved = localStorage.getItem(SORT_STORAGE_KEY)
+    return SORT_OPTIONS.find((option) => option.value === saved)?.value ?? 'recent'
+  } catch {
+    return 'recent'
+  }
+}
 
 export default function ProductsPage() {
   const router = useRouter()
   const { user, loading: authLoading, refreshUser } = useProtectedUser()
   const [search, setSearch] = useState('')
+  const [sort, setSort] = useState<ProductSort>(readSavedSort)
+  const [archivedView, setArchivedView] = useState(false)
+  const [addToListProduct, setAddToListProduct] = useState<ProductRecord | null>(null)
+  const { value: successMessage, show: showSuccess } = useTimedValue('', 2400)
+  const undoToast = useUndoToast()
   const [newProduct, setNewProduct] = useState({ title: '', description: '', price: '' })
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [selectedProduct, setSelectedProduct] = useState<ProductRecord | null>(null)
@@ -236,6 +262,50 @@ export default function ProductsPage() {
     setDeletingHistoryId(null)
   }
 
+  function changeSort(value: ProductSort) {
+    setSort(value)
+    try {
+      localStorage.setItem(SORT_STORAGE_KEY, value)
+    } catch {
+      // It is only kept until the page is closed.
+    }
+  }
+
+  function setArchived(product: ProductRecord, archived: boolean) {
+    setError('')
+    if (!enqueueItemChange({ type: 'product-archived', archived, listId: '', itemId: product.id, productId: product.id })) {
+      setError('No se pudo guardar el cambio: no queda espacio en este dispositivo.')
+      return false
+    }
+    setProducts((current) => applyPendingProducts(current, localOpsSince(null, Infinity)))
+    return true
+  }
+
+  function archiveProduct(product: ProductRecord) {
+    if (!setArchived(product, true)) return
+    closeEditor()
+    undoToast.show(`${product.title} archivado`, { onUndo: () => void setArchived(product, false) })
+  }
+
+  function restoreProduct(product: ProductRecord) {
+    // The undo of having archived it would no longer make sense.
+    undoToast.dismiss()
+    if (!setArchived(product, false)) return
+    closeEditor()
+    showSuccess('Producto recuperado')
+  }
+
+  function openAddToList(product: ProductRecord) {
+    closeEditor()
+    setAddToListProduct(product)
+  }
+
+  function openExistingProduct(product: ProductRecord) {
+    setShowCreateModal(false)
+    setNewProduct({ title: '', description: '', price: '' })
+    openProductEditor(product)
+  }
+
   function closeEditor() {
     setShowEditor(false)
     setSelectedProduct(null)
@@ -244,7 +314,10 @@ export default function ProductsPage() {
     setNewHistoryPrice('')
   }
 
-  const { filteredProducts } = useProductsDerivedState({ products, search })
+  // With none left archived there is nothing to go back from.
+  const showArchived = archivedView && products.some((product) => product.archived_at)
+  const { filteredProducts, archivedCount } = useProductsDerivedState({ products, search, sort, showArchived })
+  const allArchived = !showArchived && archivedCount > 0 && archivedCount === products.length
 
   if (authLoading || !user) {
     return <ProtectedPageLoader label="Sincronizando productos" />
@@ -253,7 +326,7 @@ export default function ProductsPage() {
   return (
     <>
       <main className="min-h-safe-screen w-full px-4 sm:px-6 py-8 pb-40">
-        <div className="mx-auto w-full max-w-4xl space-y-10">
+        <div className="mx-auto w-full max-w-4xl space-y-6">
           <CollectionPageHeader
             title="Catálogo"
             subtitle="Gestiona productos, descripciones y precios."
@@ -265,10 +338,35 @@ export default function ProductsPage() {
 
           <InlineAlert message={error} />
 
+          {products.length > 0 && (
+            <div className="flex items-center justify-between gap-3">
+              <select
+                value={sort}
+                onChange={(event) => changeSort(event.target.value as ProductSort)}
+                aria-label="Ordenar productos"
+                className="h-11 min-w-0 rounded-xl border border-border bg-muted px-3 text-xs font-bold text-foreground outline-none focus:border-secondary/50"
+              >
+                {SORT_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>{option.label}</option>
+                ))}
+              </select>
+              {archivedCount > 0 && (
+                <button
+                  type="button"
+                  aria-pressed={showArchived}
+                  onClick={() => setArchivedView(!showArchived)}
+                  className={`h-11 shrink-0 rounded-xl border px-4 text-xs font-bold transition-colors ${showArchived ? 'border-foreground bg-foreground text-background' : 'border-border text-muted-foreground hover:text-foreground'}`}
+                >
+                  Archivados ({archivedCount})
+                </button>
+              )}
+            </div>
+          )}
+
           {loading && products.length === 0 ? (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid gap-2 sm:grid-cols-2">
               {[1, 2, 3, 4, 5, 6].map((i) => (
-                <div key={i} className="h-40 animate-pulse rounded-3xl border border-border bg-muted/40" />
+                <div key={i} className="h-16 animate-pulse rounded-2xl border border-border bg-muted/40" />
               ))}
             </div>
           ) : filteredProducts.length === 0 ? (
@@ -278,25 +376,33 @@ export default function ProductsPage() {
                   <path strokeLinecap="round" strokeLinejoin="round" d="M20.25 7.5l-.625 10.632a2.25 2.25 0 01-2.247 2.118H6.622a2.25 2.25 0 01-2.247-2.118L3.75 7.5m6 4.125l2.25 2.25m0 0l2.25-2.25M12 13.875V7.5M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125z" />
                 </svg>
               }
-              title={products.length === 0 ? 'Catálogo sin ítems' : 'Sin resultados'}
+              title={products.length === 0 ? 'Catálogo vacío' : allArchived ? 'Todo archivado' : 'Sin resultados'}
               description={products.length === 0
                 ? 'Tus productos creados aparecerán aquí para ser reutilizados en cualquier lista.'
-                : 'Prueba con otros términos de búsqueda.'}
+                : allArchived
+                  ? 'Pulsa «Archivados» para recuperar alguno.'
+                  : 'Prueba con otros términos de búsqueda.'}
               actionLabel={products.length === 0 ? 'Crear mi primer producto' : undefined}
               onAction={products.length === 0 ? () => setShowCreateModal(true) : undefined}
             />
           ) : (
-            <div className="grid gap-6 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
+            <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {filteredProducts.map((product) => (
-                <ProductCard key={product.id} product={product} onOpen={openProductEditor} />
+                <ProductRow
+                  key={product.id}
+                  product={product}
+                  onOpen={openProductEditor}
+                  onAddToList={setAddToListProduct}
+                  onRestore={restoreProduct}
+                />
               ))}
-            </div>
+            </ul>
           )}
         </div>
       </main>
 
       <FloatingActionButton
-        visible={!showCreateModal}
+        visible={!showCreateModal && !undoToast.entry}
         ariaLabel="Crear producto nuevo"
         onClick={() => setShowCreateModal(true)}
         className="bottom-[calc(var(--safe-bottom)+7rem)]! z-60!"
@@ -304,6 +410,8 @@ export default function ProductsPage() {
 
       <ProductCreateModal
         open={showCreateModal}
+        products={products}
+        onOpenExisting={openExistingProduct}
         newProduct={newProduct}
         setNewProduct={setNewProduct}
         onClose={() => setShowCreateModal(false)}
@@ -326,10 +434,29 @@ export default function ProductsPage() {
         deletingHistoryId={deletingHistoryId}
         onClose={closeEditor}
         onSaveProduct={saveProductChanges}
+        onAddToList={() => selectedProduct && openAddToList(selectedProduct)}
+        onArchive={() => selectedProduct && archiveProduct(selectedProduct)}
+        onRestore={() => selectedProduct && restoreProduct(selectedProduct)}
         onAddHistoryPrice={() => void addNewHistoryPrice()}
         onSaveHistoryEntry={(entryId) => void saveHistoryEntry(entryId)}
         onDeleteHistoryEntry={(entryId) => void deleteHistoryEntry(entryId)}
       />
+
+      {addToListProduct && (
+        <AddToListModal
+          product={addToListProduct}
+          userId={user.id}
+          refreshUser={refreshUser}
+          onClose={() => setAddToListProduct(null)}
+          onAdded={(message) => {
+            setAddToListProduct(null)
+            showSuccess(message)
+          }}
+        />
+      )}
+
+      <Toast message={successMessage} />
+      <UndoToast entryId={undoToast.entry?.id} message={undoToast.entry?.message} onUndo={undoToast.undo} />
 
       <MobileDashboardNav />
     </>

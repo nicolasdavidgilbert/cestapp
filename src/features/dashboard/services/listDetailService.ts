@@ -49,10 +49,11 @@ export function fetchListItems(listId: string) {
   return getSupabaseClient().from('shopping_list_items').select('*').eq('list_id', listId)
 }
 
+/** Archived ones too: the screens leave them out, but know the name is taken. */
 export function fetchOwnListProducts(userId: string) {
   return getSupabaseClient()
     .from('products')
-    .select('id, title, current_price')
+    .select('*')
     .eq('created_by', userId)
     .order('title')
 }

@@ -24,7 +24,7 @@ La aplicación está publicada en [https://cestapp.nicogilbert.es](https://cesta
 - Sesiones web gestionadas por rutas propias de Next.js sobre Supabase Auth.
 - Creación, renombrado y eliminación de listas.
 - Adición de productos a listas, cantidades, marcado y desmarcado de artículos.
-- Catálogo de productos con descripción, precio actual e historial de precios.
+- Catálogo de productos con descripción, precio actual e historial de precios con su evolución; búsqueda sin tildes, orden, aviso de nombres repetidos, archivado y alta directa en una lista.
 - Compartición de listas con usuarios registrados mediante email, con aviso por correo.
 - Salida voluntaria de una lista compartida y cesión de la propiedad a un miembro.
 - Enlaces de invitación revocables y con caducidad.
@@ -181,7 +181,7 @@ La autorización real reside en PostgreSQL mediante RLS y funciones controladas.
 |---|---|
 | `shopping_lists` | Lista y propietario (`owner_id`) |
 | `shopping_list_items` | Producto, cantidad y estado dentro de una lista |
-| `products` | Catálogo personal, descripción, precio actual y creador |
+| `products` | Catálogo personal, descripción, precio actual, creador y archivado (`archived_at`) |
 | `price_history` | Cambios históricos de precio y autor |
 | `list_shares` | Acceso directo de usuarios a una lista |
 | `list_invite_links` | Tokens, caducidad, revocación y último uso |

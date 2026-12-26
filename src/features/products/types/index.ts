@@ -16,13 +16,18 @@ export type ProductEditorForm = {
   description: string
 }
 
-export type ProductCardProps = {
+export type ProductRowProps = {
   product: ProductRecord
   onOpen: (product: ProductRecord) => void
+  onAddToList: (product: ProductRecord) => void
+  onRestore: (product: ProductRecord) => void
 }
 
 export type ProductCreateModalProps = {
   open: boolean
+  /** The whole catalogue, to warn about a repeated name. */
+  products: ProductRecord[]
+  onOpenExisting: (product: ProductRecord) => void
   newProduct: NewProductDraft
   setNewProduct: Dispatch<SetStateAction<NewProductDraft>>
   onClose: () => void
@@ -46,6 +51,9 @@ export type ProductEditorModalProps = {
   deletingHistoryId: string | null
   onClose: () => void
   onSaveProduct: () => void
+  onAddToList: () => void
+  onArchive: () => void
+  onRestore: () => void
   onAddHistoryPrice: () => void
   onSaveHistoryEntry: (entryId: string) => void
   onDeleteHistoryEntry: (entryId: string) => void
@@ -53,11 +61,17 @@ export type ProductEditorModalProps = {
 
 export type ProductHistoryEditMap = Record<string, string>
 
+export type ProductSort = 'recent' | 'title' | 'cheapest' | 'dearest'
+
 export type ProductsDerivedStateInput = {
   products: ProductRecord[]
   search: string
+  sort: ProductSort
+  /** The archived ones instead of those in use. */
+  showArchived: boolean
 }
 
 export type ProductsDerivedState = {
   filteredProducts: ProductRecord[]
+  archivedCount: number
 }

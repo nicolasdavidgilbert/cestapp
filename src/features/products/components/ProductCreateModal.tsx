@@ -1,15 +1,21 @@
 import { AppModal, ModalHeader } from '@/src/components/organisms/AppModal'
 import { PrimaryButton } from '@/src/components/atoms/FormControls'
 import { ProductFields } from '@/src/features/products/components/ProductFields'
+import { ExistingProductNotice } from '@/src/features/products/components/ExistingProductNotice'
+import { findByTitle } from '@/src/utils/searchText'
 import type { ProductCreateModalProps } from '@/src/features/products/types'
 
 export function ProductCreateModal({
   open,
+  products,
+  onOpenExisting,
   newProduct,
   setNewProduct,
   onClose,
   onSubmit,
 }: ProductCreateModalProps) {
+  const existing = findByTitle(products, newProduct.title)
+
   return (
     <AppModal
       open={open}
@@ -35,8 +41,10 @@ export function ProductCreateModal({
           pricePlaceholder="0.00"
         />
 
+        {existing && <ExistingProductNotice product={existing} actionLabel="Abrir" onAction={() => onOpenExisting(existing)} />}
+
         <PrimaryButton type="submit" disabled={!newProduct.title.trim()} className="mt-2 w-full">
-          Crear producto
+          {existing ? 'Crear otro igual' : 'Crear producto'}
         </PrimaryButton>
       </form>
     </AppModal>

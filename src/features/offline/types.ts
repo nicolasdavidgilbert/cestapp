@@ -18,6 +18,8 @@ export type ItemChange =
   | { type: 'remove' }
   /** Of the product, like its price. */
   | { type: 'product-details'; title: string; description: string | null }
+  /** Of the product: put away from the catalogue, or brought back. The lists that have it keep it. */
+  | { type: 'product-archived'; archived: boolean }
   /** Of a list: `itemId` is the list's own id, and there is no product. */
   | { type: 'list'; list: ShoppingList; items: ListItem[] }
   | { type: 'rename'; name: string }

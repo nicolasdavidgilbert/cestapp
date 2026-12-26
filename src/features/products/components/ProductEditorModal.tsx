@@ -2,6 +2,8 @@ import type { FormEvent } from 'react'
 import { AppModal, ModalHeader } from '@/src/components/organisms/AppModal'
 import { PrimaryButton, TextInput } from '@/src/components/atoms/FormControls'
 import { ProductFields } from '@/src/features/products/components/ProductFields'
+import { PriceTrend } from '@/src/features/products/components/PriceTrend'
+import { formatPrice } from '@/src/utils/productValues'
 import type { ProductEditorModalProps } from '@/src/features/products/types'
 
 export function ProductEditorModal({
@@ -20,6 +22,9 @@ export function ProductEditorModal({
   deletingHistoryId,
   onClose,
   onSaveProduct,
+  onAddToList,
+  onArchive,
+  onRestore,
   onAddHistoryPrice,
   onSaveHistoryEntry,
   onDeleteHistoryEntry,
@@ -39,8 +44,8 @@ export function ProductEditorModal({
       panelClassName="w-full max-w-5xl h-full sm:h-auto sm:max-h-[90vh] flex flex-col rounded-none sm:rounded-[2.5rem] overflow-hidden"
     >
       <ModalHeader
-        title="Detalle del Producto"
-        subtitle={`ID: ${product.id.slice(0, 8)}`}
+        title="Detalle del producto"
+        subtitle={product.archived_at ? 'Archivado' : undefined}
         onClose={onClose}
         className="p-6 sm:p-8"
         closeButtonClassName="h-12 w-12 rounded-2xl"
@@ -48,7 +53,7 @@ export function ProductEditorModal({
 
       <div className="flex-1 overflow-y-auto p-5 sm:p-8 space-y-8 sm:space-y-10">
         <form onSubmit={handleSubmit} className="space-y-6">
-          <span className="text-[10px] font-bold uppercase tracking-[0.3em] text-secondary">Atributos Básicos</span>
+          <span className="text-[10px] font-bold uppercase tracking-[0.3em] text-secondary">Datos del producto</span>
           <ProductFields
             value={editorForm}
             onChange={(field, value) => {
@@ -66,25 +71,24 @@ export function ProductEditorModal({
             tone="foreground"
             className="px-8 py-3 text-sm"
           >
-            Actualizar Información
+            Guardar cambios
           </PrimaryButton>
         </form>
 
         <section className="space-y-6 pt-10 border-t border-border">
           <div className="flex items-end justify-between">
-            <span className="text-[10px] font-bold uppercase tracking-[0.3em] text-secondary">Historial de Precios</span>
+            <span className="text-[10px] font-bold uppercase tracking-[0.3em] text-secondary">Precios</span>
             <div className="text-right">
-              <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">Valor de Mercado Actual</p>
+              <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">Precio actual</p>
               <p className="text-3xl font-black text-primary">
-                {product.current_price !== null ? `${product.current_price.toFixed(2)}` : '-'}
-                <span className="text-xs ml-1">EUR</span>
+                {product.current_price !== null ? formatPrice(product.current_price) : 'Sin precio'}
               </p>
             </div>
           </div>
 
           <div className="flex flex-col gap-4 sm:flex-row bg-muted/20 p-5 sm:p-6 rounded-3xl ring-1 ring-border/20">
             <div className="flex-1 space-y-2">
-              <label className="text-xs font-bold text-muted-foreground ml-1">Nuevo Punto de Precio</label>
+              <label className="text-xs font-bold text-muted-foreground ml-1">Nuevo precio (EUR)</label>
               <TextInput
                 type="number"
                 step="0.01"
@@ -100,13 +104,15 @@ export function ProductEditorModal({
               disabled={!newHistoryPrice || addingHistory}
               className="group relative flex items-center justify-center overflow-hidden rounded-2xl bg-secondary px-8 py-4 text-sm font-bold text-secondary-foreground shadow-xl shadow-secondary/20 transition-all hover:scale-[1.02] active:scale-95 disabled:opacity-50 self-end"
             >
-              {addingHistory ? 'Registrando...' : 'Registrar Precio'}
+              {addingHistory ? 'Guardando...' : 'Guardar precio'}
             </button>
           </div>
 
+          <PriceTrend history={priceHistory} />
+
           <div className="space-y-3">
             {priceHistory.length === 0 ? (
-              <p className="py-12 text-center text-xs text-muted-foreground font-medium italic bg-muted/20 rounded-4xl">{historyOffline ? 'El historial necesita conexión. El precio que registres ahora se guardará igualmente.' : 'Sin registros históricos aún.'}</p>
+              <p className="py-12 text-center text-xs text-muted-foreground font-medium italic bg-muted/20 rounded-4xl">{historyOffline ? 'El historial necesita conexión. El precio que guardes ahora se guardará igualmente.' : 'Todavía no hay precios guardados.'}</p>
             ) : (
               <div className="grid gap-3">
                 {priceHistory.map((entry) => (
@@ -115,7 +121,7 @@ export function ProductEditorModal({
                     className="flex flex-col gap-4 sm:flex-row sm:items-center justify-between rounded-2xl bg-muted/40 p-4 ring-1 ring-border/20 hover:bg-muted/60 transition-all"
                   >
                     <div className="space-y-1 min-w-35">
-                      <p className="text-[10px] font-bold text-muted-foreground uppercase">Fecha de Registro</p>
+                      <p className="text-[10px] font-bold text-muted-foreground uppercase">Fecha</p>
                       <p className="text-xs font-bold text-foreground">
                         {new Date(entry.created_at).toLocaleDateString()} · {new Date(entry.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                       </p>
@@ -159,6 +165,23 @@ export function ProductEditorModal({
               </div>
             )}
           </div>
+        </section>
+
+        <section className="flex flex-col gap-3 border-t border-border pt-8 sm:flex-row">
+          {product.archived_at ? (
+            <button type="button" onClick={onRestore} className="rounded-2xl bg-muted/60 px-6 py-4 text-sm font-bold text-foreground ring-1 ring-border/40 transition-colors hover:bg-foreground/10">
+              Recuperar producto
+            </button>
+          ) : (
+            <>
+              <button type="button" onClick={onAddToList} className="rounded-2xl bg-foreground px-6 py-4 text-sm font-bold text-background transition-opacity hover:opacity-90">
+                Añadir a una lista
+              </button>
+              <button type="button" onClick={onArchive} className="rounded-2xl px-6 py-4 text-sm font-bold text-destructive ring-1 ring-destructive/30 transition-colors hover:bg-destructive/10">
+                Archivar producto
+              </button>
+            </>
+          )}
         </section>
       </div>
     </AppModal>

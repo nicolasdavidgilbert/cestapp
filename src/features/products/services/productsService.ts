@@ -35,6 +35,11 @@ export function updateProductDetails(productId: string, title: string, descripti
     .select('id')
 }
 
+/** Not a change of the product itself, so `updated_at` stays. */
+export function updateProductArchived(productId: string, archivedAt: string | null) {
+  return getSupabaseClient().from('products').update({ archived_at: archivedAt }).eq('id', productId).select('id')
+}
+
 export function insertPriceHistory(productId: string, price: number, createdBy?: string) {
   return getSupabaseClient().from('price_history').insert([
     {
@@ -62,6 +67,7 @@ export function reconcileProducts(previous: ProductRecord[], incoming: ProductRe
       prevItem.title === nextItem.title &&
       prevItem.description === nextItem.description &&
       prevItem.current_price === nextItem.current_price &&
+      (prevItem.archived_at ?? null) === (nextItem.archived_at ?? null) &&
       prevItem.updated_at === nextItem.updated_at
     ) {
       return prevItem

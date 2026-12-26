@@ -65,12 +65,24 @@ export function useListItemMutations({
       return
     }
 
-    const product = products.find((candidate) => candidate.id === productId) ?? {
+    const known = products.find((candidate) => candidate.id === productId)
+    if (known?.archived_at && !restoreProduct(productId)) return
+    const product = known ? { id: known.id, title: known.title, current_price: known.current_price } : {
       id: productId,
       title: 'Producto',
       current_price: null,
     }
     if (addNewItem(product)) showSuccess('Producto añadido')
+  }
+
+  /** Adding an archived product to a list brings it back to the catalogue. */
+  function restoreProduct(productId: string) {
+    if (!enqueueItemChange({ type: 'product-archived', archived: false, listId: '', itemId: productId, productId })) {
+      setError('No se pudo guardar el cambio: no queda espacio en este dispositivo.')
+      return false
+    }
+    setProducts((current) => current.map((product) => (product.id === productId ? { ...product, archived_at: null } : product)))
+    return true
   }
 
   function addNewItem(product: ProductSummary) {

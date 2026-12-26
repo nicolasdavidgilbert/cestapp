@@ -1,6 +1,8 @@
 import { AppModal, ModalHeader } from '@/src/components/organisms/AppModal'
 import { PrimaryButton, TextInput } from '@/src/components/atoms/FormControls'
 import { ProductFields } from '@/src/features/products/components/ProductFields'
+import { ExistingProductNotice } from '@/src/features/products/components/ExistingProductNotice'
+import { findByTitle } from '@/src/utils/searchText'
 import type { AddProductModalProps } from '@/src/features/dashboard/types'
 
 export function AddProductModal({
@@ -24,6 +26,14 @@ export function AddProductModal({
     ...filteredProducts.filter((product) => !addedProductIds.has(product.id)),
     ...filteredProducts.filter((product) => addedProductIds.has(product.id)),
   ]
+
+  // Only an archived one can have the searched name and not be in the results.
+  const searchedProduct = findByTitle(products, productSearch)
+  const repeatedProduct = findByTitle(products, newProduct.title)
+  const addRepeated = (productId: string) => {
+    setNewProduct({ title: '', description: '', price: '' })
+    onAddExistingProduct(productId)
+  }
 
   return (
     <AppModal
@@ -68,6 +78,10 @@ export function AddProductModal({
           <div className="grid gap-3 sm:grid-cols-2">
             {products.length === 0 ? (
               <p className="col-span-full py-10 text-center text-xs text-muted-foreground italic">No tienes productos guardados en tu catálogo.</p>
+            ) : filteredProducts.length === 0 && searchedProduct ? (
+              <ExistingProductNotice className="col-span-full" product={searchedProduct} actionLabel="Añadir" onAction={() => onAddExistingProduct(searchedProduct.id)} />
+            ) : filteredProducts.length === 0 && !productSearch.trim() ? (
+              <p className="col-span-full py-10 text-center text-xs text-muted-foreground italic">Todos tus productos están archivados. Busca uno por su nombre para recuperarlo.</p>
             ) : filteredProducts.length === 0 ? (
               <form onSubmit={onCreateMissingProduct} className="col-span-full rounded-2xl border border-border bg-muted/20 p-4">
                 <div className="flex flex-col gap-3 sm:flex-row">
@@ -134,13 +148,14 @@ export function AddProductModal({
               showLabels={false}
               className="sm:grid-cols-2"
             />
+            {repeatedProduct && <ExistingProductNotice product={repeatedProduct} actionLabel="Añadir" onAction={() => addRepeated(repeatedProduct.id)} />}
             <PrimaryButton
               type="submit"
               disabled={!newProduct.title.trim()}
               tone="foreground"
               className="w-full animate-pulse-once"
             >
-              Crear y Añadir
+              {repeatedProduct ? 'Crear otro igual y añadir' : 'Crear y añadir'}
             </PrimaryButton>
           </form>
         </div>
