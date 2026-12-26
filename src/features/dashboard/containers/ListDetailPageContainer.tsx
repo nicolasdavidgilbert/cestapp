@@ -61,7 +61,13 @@ export default function ListDetailPage() {
   const [showAddProduct, setShowAddProduct] = useState(false)
   const [itemDetail, setItemDetail] = useState<{ itemId: string; origin: HTMLElement; dismissed?: boolean } | null>(null)
   const openItemDetail = useCallback((item: ListItem, origin: HTMLElement) => setItemDetail({ itemId: item.id, origin }), [])
-  const closeItemDetail = useCallback(() => setItemDetail(null), [])
+  const afterItemDetailRef = useRef<(() => void) | null>(null)
+  const closeItemDetail = useCallback(() => {
+    setItemDetail(null)
+    const next = afterItemDetailRef.current
+    afterItemDetailRef.current = null
+    next?.()
+  }, [])
   // The press turned into a drag: the detail closes with its animation.
   const dismissItemDetail = useCallback(() => setItemDetail((current) => current && { ...current, dismissed: true }), [])
   const [newProduct, setNewProduct] = useState({ title: '', description: '', price: '' })
@@ -112,6 +118,7 @@ export default function ListDetailPage() {
     removeCheckedItems,
     removeItem,
     toggleChecked,
+    updateDescription,
     updatePrice,
     updateQuantity,
   } = useListItemMutations({
@@ -162,9 +169,9 @@ export default function ListDetailPage() {
           if (payload.product) {
             setProducts((current) => {
               const exists = current.some((product) => product.id === payload.product!.id)
-              return exists
-                ? current.map((product) => (product.id === payload.product!.id ? payload.product! : product))
-                : [payload.product!, ...current]
+              if (exists) return current.map((product) => (product.id === payload.product!.id ? { ...product, ...payload.product! } : product))
+              // These are the user's own products: another member's is not one of them.
+              return payload.user_id === user?.id ? [payload.product!, ...current] : current
             })
           }
           return
@@ -234,7 +241,7 @@ export default function ListDetailPage() {
           void loadData()
       }
     },
-    [loadData, setItems, setProducts]
+    [loadData, setItems, setProducts, user?.id]
   )
 
   // Our changes still waiting to be sent will be the last word: keep them on top.
@@ -1045,6 +1052,12 @@ export default function ListDetailPage() {
           origin={itemDetail.origin}
           onClose={closeItemDetail}
           onChangePrice={updatePrice}
+          onChangeDescription={products.some((product) => product.id === detailItem.product_id) ? updateDescription : undefined}
+          onRemove={(item) => {
+            // First back into its row, then out as with a swipe.
+            afterItemDetailRef.current = () => swipeRemoveItem(item)
+            dismissItemDetail()
+          }}
           dismissed={itemDetail.dismissed}
         />
       )}

@@ -176,8 +176,8 @@ export function mergePendingOp(queue: PendingOp[], change: NewPendingOp, sending
 
   if (change.type === 'delete-list') {
     const neverSent = queue.some((queued) => queued.type === 'list' && queued.listId === change.listId && queued.attempts === 0 && queued.id !== sendingId)
-    // Whatever was waiting for this list no longer matters, except its products and their prices.
-    const rest = queue.filter((queued) => queued.listId !== change.listId || queued.type === 'price' || queued.id === sendingId)
+    // Whatever was waiting for this list no longer matters, except its products, their details and prices.
+    const rest = queue.filter((queued) => queued.listId !== change.listId || queued.type === 'price' || queued.type === 'product-details' || queued.id === sendingId)
     return neverSent ? rest : [...rest, op]
   }
 

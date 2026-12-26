@@ -298,9 +298,11 @@ function describeOp(op: PendingOp, item?: ListItem) {
       return { action: 'list_renamed', list_name: op.name }
     case 'order':
       return { action: 'items_reordered', ordered_item_ids: op.orderedIds }
+    // Changed from the list; from the catalogue there is no list to tell.
+    case 'product-details':
+      return { action: 'product_details' }
     // A product is only the user's until it is added to a list, and so is a new list until it is shared.
     case 'product':
-    case 'product-details':
     case 'product-archived':
     case 'theme':
     case 'list':
@@ -402,7 +404,7 @@ async function sendQueue(owner: string) {
     // Nothing else of a product that could not be created can work.
     if (result.kind === 'refused' && op.type === 'product') queue = queue.filter((queued) => queued.productId !== op.productId)
     if (result.kind === 'refused' && op.type === 'list') {
-      queue = queue.filter((queued) => queued.listId !== op.listId || queued.type === 'price')
+      queue = queue.filter((queued) => queued.listId !== op.listId || queued.type === 'price' || queued.type === 'product-details')
       removeListSnapshot(owner, op.listId)
     }
     writeOutbox(owner, queue)

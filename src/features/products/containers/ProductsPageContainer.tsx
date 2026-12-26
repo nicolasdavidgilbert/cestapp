@@ -470,6 +470,7 @@ export default function ProductsPage() {
           onChangePrice={(price) => {
             if (price !== detailProduct.current_price) saveProductChange(detailProduct, { type: 'price', price })
           }}
+          onChangeDescription={(description) => saveProductChange(detailProduct, { type: 'product-details', title: detailProduct.title, description })}
           onAddToList={() => leaveDetail(() => openAddToList(detailProduct))}
           onEdit={() => leaveDetail(() => openProductEditor(detailProduct))}
           onArchive={() => leaveDetail(() => archiveProduct(detailProduct))}

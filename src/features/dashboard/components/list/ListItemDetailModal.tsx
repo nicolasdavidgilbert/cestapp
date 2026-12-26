@@ -7,12 +7,13 @@ import { fetchProductDescription } from '@/src/features/dashboard/services/listD
 import { readProductDescription } from '@/src/features/offline/services/offlineStorage'
 import { formatPrice } from '@/src/utils/productValues'
 import { isOfflineError } from '@/src/features/offline/services/connectivity'
+import { EditableDescription } from '@/src/features/products/components/EditableDescription'
 import type { ListItemDetailModalProps } from '@/src/features/dashboard/types'
 
-type DescriptionState = { productId: string; description: string | null }
+type DescriptionState = { productId: string; description: string | null; unknown: boolean }
 
 /** Detail view for a list item. */
-export function ListItemDetailModal({ item, origin, onClose, onChangePrice, description: providedDescription, dismissed = false }: ListItemDetailModalProps) {
+export function ListItemDetailModal({ item, origin, onClose, onChangePrice, onChangeDescription, onRemove, description: providedDescription, dismissed = false }: ListItemDetailModalProps) {
   const [descriptionState, setDescriptionState] = useState<DescriptionState | null>(null)
 
   const productId = item.product_id
@@ -25,6 +26,8 @@ export function ListItemDetailModal({ item, origin, onClose, onChangePrice, desc
     ? descriptionLoading ? null : (descriptionState?.description ?? null)
     : knownDescription?.trim() || null
 
+  const descriptionUnknown = fetchDescription && descriptionState?.unknown === true
+
   useEffect(() => {
     if (!fetchDescription) return
     let cancelled = false
@@ -32,8 +35,9 @@ export function ListItemDetailModal({ item, origin, onClose, onChangePrice, desc
       if (cancelled) return
       // Without a connection, or not sent yet: one of the user's own products is also on the device.
       const saved = current === undefined ? readProductDescription(productId) : current
-      const unknown = saved === undefined && error && isOfflineError(error)
-      setDescriptionState({ productId, description: unknown ? 'La descripción no está disponible sin conexión.' : saved?.trim() || null })
+      const unknown = Boolean(saved === undefined && error)
+      const offline = error && isOfflineError(error)
+      setDescriptionState({ productId, unknown, description: unknown && offline ? 'La descripción no está disponible sin conexión.' : saved?.trim() || null })
     })
     return () => {
       cancelled = true
@@ -72,19 +76,22 @@ export function ListItemDetailModal({ item, origin, onClose, onChangePrice, desc
         </div>
       </dl>
 
-      <div className="space-y-2">
-        <span className="text-[10px] font-bold uppercase tracking-[0.3em] text-muted-foreground">Descripción</span>
-        {descriptionLoading ? (
-          // One text line tall, like the usual short description.
-          <div className="flex h-5.5 items-center" aria-label="Cargando descripción">
-            <div className="h-3 w-2/3 animate-pulse rounded-full bg-foreground/10" />
-          </div>
-        ) : description ? (
-          <p className="text-sm leading-relaxed whitespace-pre-line wrap-break-word text-foreground/85">{description}</p>
-        ) : (
-          <p className="text-sm italic text-muted-foreground">Sin descripción</p>
-        )}
-      </div>
+      <EditableDescription
+        description={description}
+        loading={descriptionLoading}
+        // Not over a description that could not be read.
+        onChange={onChangeDescription && !descriptionUnknown ? (next) => onChangeDescription(item, next) : undefined}
+      />
+
+      {onRemove && (
+        <button
+          type="button"
+          onClick={() => onRemove(item)}
+          className="w-full rounded-2xl px-4 py-3.5 text-sm font-bold text-destructive ring-1 ring-destructive/30 transition-colors hover:bg-destructive/10"
+        >
+          Quitar de la lista
+        </button>
+      )}
     </DetailModal>
   )
 }

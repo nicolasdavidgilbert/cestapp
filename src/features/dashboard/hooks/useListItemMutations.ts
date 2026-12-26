@@ -136,6 +136,17 @@ export function useListItemMutations({
     setProducts((current) => applyPriceToProducts(current, item.product_id, price))
   }
 
+  /** Of the product, so it changes in every list that has it. Only its creator can. */
+  function updateDescription(item: ListItem, description: string | null) {
+    if (!item.product) return
+    const { product_id: productId, product: { title } } = item
+    // Kept under the product, not the item: it stays although the item is removed.
+    if (!saveChange({ id: productId, product_id: productId }, { type: 'product-details', title, description })) return
+    setItems((current) => current.map((currentItem) =>
+      currentItem.product_id === productId && currentItem.product ? { ...currentItem, product: { ...currentItem.product, description } } : currentItem
+    ))
+  }
+
   /** `confirm: false` when the user already had a chance to undo (a swipe). */
   function removeItem(itemId: string, { confirm = true }: { confirm?: boolean } = {}) {
     const item = items.find((candidate) => candidate.id === itemId)
@@ -164,6 +175,7 @@ export function useListItemMutations({
     removeCheckedItems,
     removeItem,
     toggleChecked,
+    updateDescription,
     updatePrice,
     updateQuantity,
   }

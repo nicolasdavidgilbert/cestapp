@@ -155,6 +155,10 @@ export type ListItemDetailModalProps = {
   description?: string | null
   /** Makes the price editable. */
   onChangePrice?: (item: ListItem, price: number) => void
+  /** Makes the description editable: only for the user's own products. */
+  onChangeDescription?: (item: ListItem, description: string | null) => void
+  /** Shows the button to take the item out of the list. */
+  onRemove?: (item: ListItem) => void
   /** Close with the usual animation, following the row if it moves. */
   dismissed?: boolean
 }
