@@ -1,6 +1,6 @@
 'use client'
 
-import type { CSSProperties, ReactNode } from 'react'
+import { SwipeBackdrop } from '@/src/components/atoms/SwipeBackdrop'
 import { useLongPress } from '@/src/hooks/useLongPress'
 import type { DragPointer } from '@/src/hooks/useSortable'
 import { useSwipeActions } from '@/src/hooks/useSwipeActions'
@@ -51,38 +51,7 @@ const trashIcon = (
   </svg>
 )
 
-/**
- * The action behind a swiped row, in the strip the row uncovers (the row is
- * translucent, so nothing sits under it). It firms up once past the threshold.
- */
-function SwipeBackdrop({ offset, passed, right }: { offset: number; passed: boolean; right: { label: string; icon: ReactNode } }) {
-  if (offset === 0) return null
-  const toRight = offset > 0
-  const style: CSSProperties = { width: `${Math.abs(offset)}px` }
-  return (
-    <div
-      aria-hidden="true"
-      style={style}
-      className={`absolute inset-y-0 flex items-center overflow-hidden rounded-2xl text-xs font-bold whitespace-nowrap transition-colors ${
-        toRight
-          ? `left-0 justify-start gap-2 pl-4 ${passed ? 'bg-primary text-primary-foreground' : 'bg-primary/25 text-primary'}`
-          : `right-0 justify-end gap-2 pr-4 ${passed ? 'bg-destructive text-destructive-foreground' : 'bg-destructive/25 text-destructive'}`
-      }`}
-    >
-      {toRight ? (
-        <>
-          {right.icon}
-          {right.label}
-        </>
-      ) : (
-        <>
-          Borrar
-          {trashIcon}
-        </>
-      )}
-    </div>
-  )
-}
+const removeAction = { label: 'Borrar', icon: trashIcon }
 
 export function PendingListItemRow({
   item,
@@ -99,7 +68,7 @@ export function PendingListItemRow({
   const gestures = useRowGestures(item, { onLongPress, onLongPressDrag, onSwipeToggle, onSwipeRemove })
   return (
     <div className="relative">
-      <SwipeBackdrop offset={gestures.offset} passed={gestures.passed} right={{ label: 'Al carrito', icon: checkIcon }} />
+      <SwipeBackdrop left={removeAction} offset={gestures.offset} passed={gestures.passed} right={{ label: 'Al carrito', icon: checkIcon }} />
       <div
         {...gestures.handlers}
         style={gestures.style}
@@ -178,7 +147,7 @@ export function CheckedListItemRow({
   const gestures = useRowGestures(item, { onLongPress, onLongPressDrag, onSwipeToggle, onSwipeRemove })
   return (
     <div className="relative">
-      <SwipeBackdrop offset={gestures.offset} passed={gestures.passed} right={{ label: 'Por comprar', icon: undoIcon }} />
+      <SwipeBackdrop left={removeAction} offset={gestures.offset} passed={gestures.passed} right={{ label: 'Por comprar', icon: undoIcon }} />
       <div
         {...gestures.handlers}
         style={gestures.style}

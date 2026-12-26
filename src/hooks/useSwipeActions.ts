@@ -74,6 +74,9 @@ export function useSwipeActions({ onSwipeRight, onSwipeLeft, threshold = 96 }: S
         timerRef.current = setTimeout(() => {
           timerRef.current = null
           left()
+          // The row is gone by now, unless the action could not be done: then it comes back.
+          setOffset(0)
+          setSettling(false)
         }, OUT_MS)
       } else {
         settleBack()

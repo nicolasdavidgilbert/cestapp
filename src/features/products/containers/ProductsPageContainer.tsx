@@ -4,6 +4,7 @@ import { useState, useCallback, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import MobileDashboardNav from '@/src/layout/MobileDashboardNav'
 import { ProductCreateModal } from '@/src/features/products/components/ProductCreateModal'
+import { ProductDetailModal } from '@/src/features/products/components/ProductDetailModal'
 import { ProductEditorModal } from '@/src/features/products/components/ProductEditorModal'
 import { ProductRow } from '@/src/features/products/components/ProductRow'
 import { AddToListModal } from '@/src/features/products/components/AddToListModal'
@@ -57,6 +58,20 @@ export default function ProductsPage() {
   const [addToListProduct, setAddToListProduct] = useState<ProductRecord | null>(null)
   const { value: successMessage, show: showSuccess } = useTimedValue('', 2400)
   const undoToast = useUndoToast()
+  // Detail opened with a long press on a row, which it grows out of.
+  const [detail, setDetail] = useState<{ productId: string; origin: HTMLElement; dismissed?: boolean } | null>(null)
+  const afterDetailRef = useRef<(() => void) | null>(null)
+  const closeDetail = useCallback(() => {
+    setDetail(null)
+    const next = afterDetailRef.current
+    afterDetailRef.current = null
+    next?.()
+  }, [])
+  /** Closes the detail, back into its row, and then goes on. */
+  const leaveDetail = (next: () => void) => {
+    afterDetailRef.current = next
+    setDetail((current) => current && { ...current, dismissed: true })
+  }
   const [newProduct, setNewProduct] = useState({ title: '', description: '', price: '' })
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [selectedProduct, setSelectedProduct] = useState<ProductRecord | null>(null)
@@ -135,11 +150,10 @@ export default function ProductsPage() {
     queueMicrotask(() => void loadHistory(selectedProductId))
   }, [allSent, loadHistory, selectedProductId])
 
-  /** Saves a change of the open product on the device and shows it at once. */
-  function saveProductChange(change: Extract<ItemChange, { type: 'product-details' | 'price' }>) {
-    if (!selectedProduct) return
+  /** Saves a change of a product on the device and shows it at once. */
+  function saveProductChange(product: ProductRecord, change: Extract<ItemChange, { type: 'product-details' | 'price' }>) {
     setError('')
-    if (!enqueueItemChange({ ...change, listId: '', itemId: selectedProduct.id, productId: selectedProduct.id })) {
+    if (!enqueueItemChange({ ...change, listId: '', itemId: product.id, productId: product.id })) {
       setError('No se pudo guardar el cambio: no queda espacio en este dispositivo.')
       return
     }
@@ -183,8 +197,8 @@ export default function ProductsPage() {
 
   function saveProductChanges() {
     const title = editorForm.title.trim()
-    if (!title) return
-    saveProductChange({ type: 'product-details', title, description: editorForm.description.trim() || null })
+    if (!title || !selectedProduct) return
+    saveProductChange(selectedProduct, { type: 'product-details', title, description: editorForm.description.trim() || null })
   }
 
   async function addNewHistoryPrice() {
@@ -192,7 +206,7 @@ export default function ProductsPage() {
     const parsedPrice = parseShoppingPrice(newHistoryPrice)
     if (parsedPrice === undefined) return
     if (parsedPrice !== selectedProduct.current_price) {
-      saveProductChange({ type: 'price', price: parsedPrice })
+      saveProductChange(selectedProduct, { type: 'price', price: parsedPrice })
       return
     }
 
@@ -319,6 +333,8 @@ export default function ProductsPage() {
   const { filteredProducts, archivedCount } = useProductsDerivedState({ products, search, sort, showArchived })
   const allArchived = !showArchived && archivedCount > 0 && archivedCount === products.length
 
+  const detailProduct = detail && products.find((product) => product.id === detail.productId)
+
   if (authLoading || !user) {
     return <ProtectedPageLoader label="Sincronizando productos" />
   }
@@ -394,6 +410,8 @@ export default function ProductsPage() {
                   onOpen={openProductEditor}
                   onAddToList={setAddToListProduct}
                   onRestore={restoreProduct}
+                  onArchive={archiveProduct}
+                  onLongPress={(pressed, origin) => setDetail({ productId: pressed.id, origin })}
                 />
               ))}
             </ul>
@@ -441,6 +459,23 @@ export default function ProductsPage() {
         onSaveHistoryEntry={(entryId) => void saveHistoryEntry(entryId)}
         onDeleteHistoryEntry={(entryId) => void deleteHistoryEntry(entryId)}
       />
+
+      {detail && detailProduct && (
+        <ProductDetailModal
+          key={detailProduct.id}
+          product={detailProduct}
+          origin={detail.origin}
+          dismissed={detail.dismissed}
+          onClose={closeDetail}
+          onChangePrice={(price) => {
+            if (price !== detailProduct.current_price) saveProductChange(detailProduct, { type: 'price', price })
+          }}
+          onAddToList={() => leaveDetail(() => openAddToList(detailProduct))}
+          onEdit={() => leaveDetail(() => openProductEditor(detailProduct))}
+          onArchive={() => leaveDetail(() => archiveProduct(detailProduct))}
+          onRestore={() => leaveDetail(() => restoreProduct(detailProduct))}
+        />
+      )}
 
       {addToListProduct && (
         <AddToListModal

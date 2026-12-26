@@ -21,6 +21,9 @@ export type ProductRowProps = {
   onOpen: (product: ProductRecord) => void
   onAddToList: (product: ProductRecord) => void
   onRestore: (product: ProductRecord) => void
+  /** Swipe left. */
+  onArchive: (product: ProductRecord) => void
+  onLongPress: (product: ProductRecord, element: HTMLElement) => void
 }
 
 export type ProductCreateModalProps = {

@@ -6,13 +6,15 @@ import { formatPrice, parseShoppingPrice } from '@/src/utils/productValues'
 type EditablePriceProps = {
   price: number | null
   onChange: (price: number) => void
+  /** Name of the row's text that becomes this price when the detail opens. */
+  morph?: string
 }
 
 /**
  * The price in the item's detail: tap it, type, done. It is saved on Enter,
  * with the button or by tapping anywhere else.
  */
-export function EditablePrice({ price, onChange }: EditablePriceProps) {
+export function EditablePrice({ price, onChange, morph }: EditablePriceProps) {
   const inputId = useId()
   const errorId = useId()
   const [draft, setDraft] = useState<string | null>(null)
@@ -57,7 +59,7 @@ export function EditablePrice({ price, onChange }: EditablePriceProps) {
             <path strokeLinecap="round" strokeLinejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L6.832 19.82a4.5 4.5 0 0 1-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 0 1 1.13-1.897L16.863 4.487Z" />
           </svg>
         </dt>
-        <dd className="text-sm font-bold text-foreground">
+        <dd data-detail-morph={morph} className="text-sm font-bold text-foreground">
           <button
             type="button"
             onClick={() => setDraft(price === null ? '' : price.toFixed(2).replace('.', ','))}
