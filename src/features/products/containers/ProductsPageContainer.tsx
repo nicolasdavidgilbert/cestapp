@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useCallback, useEffect, useRef } from 'react'
+import { Fragment, useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import MobileDashboardNav from '@/src/layout/MobileDashboardNav'
 import { ProductCreateModal } from '@/src/features/products/components/ProductCreateModal'
@@ -27,6 +27,8 @@ import { applyPendingProducts } from '@/src/features/offline/services/pendingOps
 import { enqueueItemChange, localOpsSince, subscribeToSyncReload } from '@/src/features/offline/services/syncEngine'
 import { useProductsDerivedState } from '@/src/features/products/hooks/useProductsDerivedState'
 import { useCachedCollection } from '@/src/hooks/useCachedCollection'
+import { CategoryHeading } from '@/src/components/atoms/CategoryHeading'
+import { categorizeProduct, countByCategory } from '@/src/utils/productCategories'
 import { PRODUCTS_CACHE_LEGACY_KEY, PRODUCTS_CACHE_PREFIX } from '@/src/utils/localCache'
 import { useProtectedUser } from '@/src/hooks/useProtectedUser'
 import { createProductRecord, parseOptionalPrice, parseRequiredPrice, parseShoppingPrice } from '@/src/utils/productValues'
@@ -36,6 +38,7 @@ const SORT_STORAGE_KEY = 'catalog_sort'
 const SORT_OPTIONS: { value: ProductSort; label: string }[] = [
   { value: 'recent', label: 'Últimos cambios' },
   { value: 'title', label: 'Nombre (A-Z)' },
+  { value: 'category', label: 'Por tipo' },
   { value: 'cheapest', label: 'Más baratos primero' },
   { value: 'dearest', label: 'Más caros primero' },
 ]
@@ -331,6 +334,7 @@ export default function ProductsPage() {
   // With none left archived there is nothing to go back from.
   const showArchived = archivedView && products.some((product) => product.archived_at)
   const { filteredProducts, archivedCount } = useProductsDerivedState({ products, search, sort, showArchived })
+  const categoryCounts = useMemo(() => countByCategory(filteredProducts.map((product) => product.title)), [filteredProducts])
   const allArchived = !showArchived && archivedCount > 0 && archivedCount === products.length
 
   const detailProduct = detail && products.find((product) => product.id === detail.productId)
@@ -403,17 +407,27 @@ export default function ProductsPage() {
             />
           ) : (
             <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {filteredProducts.map((product) => (
-                <ProductRow
-                  key={product.id}
-                  product={product}
-                  onOpen={openProductEditor}
-                  onAddToList={setAddToListProduct}
-                  onRestore={restoreProduct}
-                  onArchive={archiveProduct}
-                  onLongPress={(pressed, origin) => setDetail({ productId: pressed.id, origin })}
-                />
-              ))}
+              {filteredProducts.map((product, index) => {
+                const category = categorizeProduct(product.title)
+                const startsCategory = sort === 'category' && (index === 0 || categorizeProduct(filteredProducts[index - 1].title).id !== category.id)
+                return (
+                  <Fragment key={product.id}>
+                    {startsCategory && (
+                      <li className="col-span-full">
+                        <CategoryHeading label={category.label} count={categoryCounts.get(category.id) ?? 0} />
+                      </li>
+                    )}
+                    <ProductRow
+                      product={product}
+                      onOpen={openProductEditor}
+                      onAddToList={setAddToListProduct}
+                      onRestore={restoreProduct}
+                      onArchive={archiveProduct}
+                      onLongPress={(pressed, origin) => setDetail({ productId: pressed.id, origin })}
+                    />
+                  </Fragment>
+                )
+              })}
             </ul>
           )}
         </div>

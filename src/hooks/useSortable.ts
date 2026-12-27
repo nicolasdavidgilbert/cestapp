@@ -38,6 +38,8 @@ type UseSortableOptions = {
   /** Called once, on drop (or keyboard move), with the new order. */
   onReorder: (ids: string[]) => void
   disabled?: boolean
+  /** With groups, an item only moves among those of its own. */
+  groupOf?: (id: string) => string
 }
 
 /**
@@ -46,7 +48,7 @@ type UseSortableOptions = {
  * dragged one follows the pointer, and the page scrolls near the edges. The
  * handle also moves its item with the arrow keys.
  */
-export function useSortable({ ids, onReorder, disabled = false }: UseSortableOptions) {
+export function useSortable({ ids, onReorder, disabled = false, groupOf }: UseSortableOptions) {
   const elementsRef = useRef(new Map<string, HTMLElement>())
   const refCallbacksRef = useRef(new Map<string, (element: HTMLElement | null) => void>())
   const [dragOrder, setDragOrder] = useState<string[] | null>(null)
@@ -100,7 +102,7 @@ export function useSortable({ ids, onReorder, disabled = false }: UseSortableOpt
     let targetBox: Box | null = null
     let closest = Infinity
     current.forEach((id, index) => {
-      if (id === drag.id) return
+      if (id === drag.id || (groupOf && groupOf(id) !== groupOf(drag.id))) return
       const element = elementsRef.current.get(id)
       if (!element) return
       const box = boxOf(element)
@@ -121,7 +123,7 @@ export function useSortable({ ids, onReorder, disabled = false }: UseSortableOpt
       ? sameRow ? placed.cx > box.x + box.w / 2 : placed.cy > box.y + box.h / 2
       : sameRow ? placed.cx < box.x + box.w / 2 : placed.cy < box.y + box.h / 2
     if (past) setOrder(moveItem(current, drag.id, target))
-  }, [placeDragged, setOrder])
+  }, [groupOf, placeDragged, setOrder])
 
   // After the order changes mid-drag: slide the other items from their old
   // place to the new one, and keep the dragged item under the pointer.
@@ -310,13 +312,13 @@ export function useSortable({ ids, onReorder, disabled = false }: UseSortableOpt
         event.preventDefault()
         const index = ids.indexOf(id)
         const target = index + delta
-        if (index < 0 || target < 0 || target >= ids.length) return
+        if (index < 0 || target < 0 || target >= ids.length || (groupOf && groupOf(ids[target]) !== groupOf(id))) return
         onReorderRef.current(moveItem(ids, id, target))
       },
       onContextMenu: (event: ReactMouseEvent<HTMLElement>) => event.preventDefault(),
       style: { touchAction: 'none' } as const,
     }),
-    [disabled, ids, startDrag]
+    [disabled, groupOf, ids, startDrag]
   )
 
   return { order, draggingId, getItemRef, getHandleProps, startDrag }

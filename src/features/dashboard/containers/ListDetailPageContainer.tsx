@@ -1,5 +1,5 @@
 'use client'
-import { useState, useCallback, useEffect, useMemo, useRef, ViewTransition } from 'react'
+import { Fragment, useState, useCallback, useEffect, useMemo, useRef, ViewTransition } from 'react'
 import { useRouter, useParams } from 'next/navigation'
 import Link from 'next/link'
 import { useListRealtime } from '@/src/features/dashboard/hooks/useListRealtime'
@@ -26,14 +26,26 @@ import { useTimedValue } from '@/src/hooks/useTimedValue'
 import type { DashboardTab, DashboardTabDefinition, InviteExpiryOption, InviteLink, ListChangedRealtimePayload, ListItem, RealtimeEventPayload, ShareByEmailResult, ShoppingListShare } from '@/src/features/dashboard/types'
 import { getListChannel } from '@/src/features/dashboard/services/realtimeService'
 import { parseOptionalPrice } from '@/src/utils/productValues'
+import { CategoryHeading } from '@/src/components/atoms/CategoryHeading'
+import { categorizeProduct, countByCategory, sortByCategory } from '@/src/utils/productCategories'
 import { firstRpcRow } from '@/src/utils/rpc'
 import { applyPendingOps, applyPriceToItems, applyPriceToProducts } from '@/src/features/offline/services/pendingOps'
 import { enqueueItemChange, localOpsSince } from '@/src/features/offline/services/syncEngine'
 import { leaveList, sendInviteEmail, transferList } from '@/src/features/dashboard/services/membershipService'
 import { createInviteLinkRecord, deleteListShare, formatInviteStatus, getInviteExpiryDate, inviteExpiryOptions, publishListRealtimeEvent, publishUserListsRealtimeEvent, revokeInviteLinkRecord, shareListWithEmail } from '@/src/features/dashboard/services/listDetailService'
 
+const GROUPING_STORAGE_KEY = 'list_by_category'
+
+function readGrouping() {
+  try {
+    return localStorage.getItem(GROUPING_STORAGE_KEY) !== 'false'
+  } catch {
+    return true
+  }
+}
 
 export default function ListDetailPage() {
+  const [byCategory, setByCategory] = useState(readGrouping)
   const router = useRouter()
   const params = useParams()
   const listId = params.id as string
@@ -549,14 +561,42 @@ export default function ListDetailPage() {
     },
     [listId, setError, setItems]
   )
-  const pendingIds = useMemo(() => uncheckedItems.map((item) => item.id), [uncheckedItems])
+  const pendingIds = useMemo(
+    () => (byCategory ? sortByCategory(uncheckedItems, (item) => item.product?.title) : uncheckedItems).map((item) => item.id),
+    [byCategory, uncheckedItems]
+  )
+  const pendingCounts = useMemo(() => countByCategory(uncheckedItems.map((item) => item.product?.title)), [uncheckedItems])
   const checkedIds = useMemo(() => checkedItems.map((item) => item.id), [checkedItems])
   const itemsById = useMemo(() => new Map(items.map((item) => [item.id, item])), [items])
   // Each section is reordered on its own; the saved order keeps "Por comprar" first.
+  const categoryIdOf = useCallback((id: string) => categorizeProduct(itemsById.get(id)?.product?.title).id, [itemsById])
   const pendingSortable = useSortable({
     ids: pendingIds,
-    onReorder: (orderedIds) => reorderItems([...orderedIds, ...checkedIds]),
+    onReorder: (orderedIds) => {
+      if (!byCategory) return reorderItems([...orderedIds, ...checkedIds])
+      // Grouping is only how it looks here: in the saved order, shared with the
+      // members, the products of a section swap places among themselves.
+      const manualIds = uncheckedItems.map((item) => item.id)
+      const used = new Map<string, number>()
+      const nextIds = manualIds.map((id) => {
+        const category = categoryIdOf(id)
+        const position = used.get(category) ?? 0
+        used.set(category, position + 1)
+        return orderedIds.filter((orderedId) => categoryIdOf(orderedId) === category)[position]
+      })
+      reorderItems([...nextIds, ...checkedIds])
+    },
+    groupOf: byCategory ? categoryIdOf : undefined,
   })
+
+  function changeGrouping(next: boolean) {
+    setByCategory(next)
+    try {
+      localStorage.setItem(GROUPING_STORAGE_KEY, String(next))
+    } catch {
+      // It still applies until the page is closed.
+    }
+  }
   const checkedSortable = useSortable({
     ids: checkedIds,
     onReorder: (orderedIds) => reorderItems([...pendingIds, ...orderedIds]),
@@ -724,13 +764,36 @@ export default function ListDetailPage() {
               <section className="space-y-6">
                 {uncheckedItems.length > 0 && (
                   <div className="space-y-3">
-                    <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-secondary ml-1">Por comprar</p>
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-secondary ml-1">Por comprar</p>
+                      <div role="group" aria-label="Ordenar la lista" className="flex shrink-0 gap-1 rounded-xl border border-border bg-muted/20 p-1">
+                        {[
+                          { label: 'Por tipo', value: true },
+                          { label: 'Mi orden', value: false },
+                        ].map((option) => (
+                          <button
+                            key={option.label}
+                            type="button"
+                            aria-pressed={byCategory === option.value}
+                            onClick={() => changeGrouping(option.value)}
+                            className={`h-8 rounded-lg px-3 text-[11px] font-bold transition-colors ${byCategory === option.value ? 'bg-secondary/15 text-secondary' : 'text-muted-foreground hover:text-foreground'}`}
+                          >
+                            {option.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                     <div className="space-y-3">
-                      {pendingSortable.order.map((id) => {
+                      {pendingSortable.order.map((id, index) => {
                         const item = itemsById.get(id)
                         if (!item) return null
+                        const category = categorizeProduct(item.product?.title)
+                        const previousId = pendingSortable.order[index - 1]
+                        const startsCategory = byCategory && (!previousId || categoryIdOf(previousId) !== category.id)
                         return (
-                        <div key={id} ref={pendingSortable.getItemRef(id)}>
+                        <Fragment key={id}>
+                        {startsCategory && <CategoryHeading label={category.label} count={pendingCounts.get(category.id) ?? 0} />}
+                        <div ref={pendingSortable.getItemRef(id)}>
                         <PendingListItemRow
                           item={item}
                           updating={false}
@@ -754,6 +817,7 @@ export default function ListDetailPage() {
                           }
                         />
                         </div>
+                        </Fragment>
                         )
                       })}
                     </div>

@@ -64,7 +64,7 @@ export type ProductEditorModalProps = {
 
 export type ProductHistoryEditMap = Record<string, string>
 
-export type ProductSort = 'recent' | 'title' | 'cheapest' | 'dearest'
+export type ProductSort = 'recent' | 'title' | 'category' | 'cheapest' | 'dearest'
 
 export type ProductsDerivedStateInput = {
   products: ProductRecord[]
