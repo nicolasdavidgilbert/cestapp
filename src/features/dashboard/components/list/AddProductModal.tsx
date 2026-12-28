@@ -26,7 +26,7 @@ export function AddProductModal({ open, ...props }: AddProductModalProps & { ope
       onClose={props.onClose}
       panelClassName="w-full max-w-2xl h-full sm:h-auto sm:max-h-[90vh] flex flex-col rounded-none sm:rounded-[2.5rem] overflow-hidden"
     >
-      <ModalHeader title="Añadir productos" subtitle="Elige todos los que quieras" onClose={props.onClose} closeButtonClassName="h-12 w-12 rounded-2xl" />
+      <ModalHeader title="Añadir productos" subtitle="Mantén pulsado para elegir varios" onClose={props.onClose} closeButtonClassName="h-12 w-12 rounded-2xl" />
       <AddProductContent {...props} />
     </AppModal>
   )
@@ -55,6 +55,8 @@ function AddProductContent({
   const [inListAtOpen] = useState(() => new Set(items.map((item) => item.product_id)))
   /** Added by searching or typing: shown at the top, to change how many. */
   const [recentIds, setRecentIds] = useState<string[]>([])
+  /** Marked to add together, also across searches. While there are any, a tap marks. */
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
   const bodyRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -97,17 +99,32 @@ function AddProductContent({
     setProductSearch('')
     setQuickProductPrice('')
     bodyRef.current?.scrollTo({ top: 0 })
-    inputRef.current?.focus()
   }
 
   const addFromSearch = (productId: string) => {
-    if (onAdd(productId)) finishAdding([productId])
+    if (!onAdd(productId)) return
+    finishAdding([productId])
+    inputRef.current?.focus()
   }
 
   const createFromSearch = (event: FormEvent) => {
     event.preventDefault()
     const id = onCreate(productSearch, '', quickProductPrice)
-    if (id) finishAdding([id])
+    if (!id) return
+    finishAdding([id])
+    inputRef.current?.focus()
+  }
+
+  const selection = (productId: string) => ({
+    selecting: selectedIds.length > 0,
+    selected: selectedIds.includes(productId),
+    onToggleSelected: () => setSelectedIds((current) => (current.includes(productId) ? current.filter((id) => id !== productId) : [...current, productId])),
+    onSelect: () => setSelectedIds((current) => (current.includes(productId) ? current : [...current, productId])),
+  })
+
+  const addSelected = () => {
+    finishAdding(onAddEntries(selectedIds.map((productId) => ({ productId, title: '', quantity: 1 }))))
+    setSelectedIds([])
   }
 
   const createFromForm = (event: FormEvent) => {
@@ -135,6 +152,7 @@ function AddProductContent({
       hint={hint}
       onAdd={() => onAdd(product.id)}
       onReduce={() => onReduce(product.id)}
+      {...selection(product.id)}
     />
   )
   const recent = recentIds.flatMap((id) => (itemByProduct.has(id) ? (productById.get(id) ?? []) : []))
@@ -184,6 +202,7 @@ function AddProductContent({
                 item={itemByProduct.get(product.id)}
                 onAdd={() => addFromSearch(product.id)}
                 onReduce={() => onReduce(product.id)}
+                {...selection(product.id)}
               />
             ))}
           </div>
@@ -268,12 +287,25 @@ function AddProductContent({
       </div>
 
       <div className="flex items-center justify-between gap-4 border-t border-border px-5 py-3 sm:px-8">
-        <p role="status" className="min-w-0 truncate text-xs font-medium text-muted-foreground">
-          {message || (pendingCount === 1 ? '1 producto por comprar' : `${pendingCount} productos por comprar`)}
-        </p>
-        <button type="button" onClick={onClose} className="h-12 shrink-0 rounded-2xl bg-secondary px-8 text-sm font-bold text-secondary-foreground transition-transform active:scale-95">
-          Listo
-        </button>
+        {selectedIds.length > 0 ? (
+          <>
+            <button type="button" onClick={() => setSelectedIds([])} className="h-12 shrink-0 rounded-2xl px-4 text-sm font-bold text-muted-foreground transition-colors hover:text-foreground">
+              Cancelar
+            </button>
+            <button type="button" onClick={addSelected} className="h-12 min-w-0 flex-1 truncate rounded-2xl bg-secondary px-6 text-sm font-bold text-secondary-foreground transition-transform active:scale-95">
+              {selectedIds.length === 1 ? 'Añadir 1 elegido' : `Añadir ${selectedIds.length} elegidos`}
+            </button>
+          </>
+        ) : (
+          <>
+            <p role="status" className="min-w-0 truncate text-xs font-medium text-muted-foreground">
+              {message || (pendingCount === 1 ? '1 producto por comprar' : `${pendingCount} productos por comprar`)}
+            </p>
+            <button type="button" onClick={onClose} className="h-12 shrink-0 rounded-2xl bg-secondary px-8 text-sm font-bold text-secondary-foreground transition-transform active:scale-95">
+              Listo
+            </button>
+          </>
+        )}
       </div>
     </>
   )
