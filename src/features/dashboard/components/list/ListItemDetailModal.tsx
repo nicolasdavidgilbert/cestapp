@@ -8,12 +8,13 @@ import { readProductDescription } from '@/src/features/offline/services/offlineS
 import { formatPrice } from '@/src/utils/productValues'
 import { isOfflineError } from '@/src/features/offline/services/connectivity'
 import { EditableDescription } from '@/src/features/products/components/EditableDescription'
+import { CategoryField } from '@/src/features/products/components/CategoryField'
 import type { ListItemDetailModalProps } from '@/src/features/dashboard/types'
 
 type DescriptionState = { productId: string; description: string | null; unknown: boolean }
 
 /** Detail view for a list item. */
-export function ListItemDetailModal({ item, origin, onClose, onChangePrice, onChangeDescription, onRemove, description: providedDescription, dismissed = false }: ListItemDetailModalProps) {
+export function ListItemDetailModal({ item, origin, onClose, onChangePrice, onChangeDescription, onChangeCategory, onRemove, description: providedDescription, dismissed = false }: ListItemDetailModalProps) {
   const [descriptionState, setDescriptionState] = useState<DescriptionState | null>(null)
 
   const productId = item.product_id
@@ -82,6 +83,8 @@ export function ListItemDetailModal({ item, origin, onClose, onChangePrice, onCh
         // Not over a description that could not be read.
         onChange={onChangeDescription && !descriptionUnknown ? (next) => onChangeDescription(item, next) : undefined}
       />
+
+      {item.product && <CategoryField product={item.product} onChange={onChangeCategory && ((category) => onChangeCategory(item, category))} />}
 
       {onRemove && (
         <button

@@ -3,6 +3,7 @@
 import { DetailModal } from '@/src/components/organisms/DetailModal'
 import { EditablePrice } from '@/src/features/dashboard/components/list/EditablePrice'
 import { EditableDescription } from '@/src/features/products/components/EditableDescription'
+import { CategoryField } from '@/src/features/products/components/CategoryField'
 import type { ProductRecord } from '@/src/types/product'
 
 type ProductDetailModalProps = {
@@ -12,6 +13,7 @@ type ProductDetailModalProps = {
   onClose: () => void
   onChangePrice: (price: number) => void
   onChangeDescription: (description: string | null) => void
+  onChangeCategory: (category: string | null) => void
   onAddToList: () => void
   onEdit: () => void
   onArchive: () => void
@@ -21,7 +23,7 @@ type ProductDetailModalProps = {
 const actionClass = 'rounded-2xl px-4 py-3.5 text-sm font-bold transition-colors'
 
 /** Detail of a product of the catalogue, like the one of a list item. */
-export function ProductDetailModal({ product, origin, dismissed, onClose, onChangePrice, onChangeDescription, onAddToList, onEdit, onArchive, onRestore }: ProductDetailModalProps) {
+export function ProductDetailModal({ product, origin, dismissed, onClose, onChangePrice, onChangeDescription, onChangeCategory, onAddToList, onEdit, onArchive, onRestore }: ProductDetailModalProps) {
   const archived = Boolean(product.archived_at)
 
   return (
@@ -44,6 +46,8 @@ export function ProductDetailModal({ product, origin, dismissed, onClose, onChan
       </dl>
 
       <EditableDescription description={product.description?.trim() || null} onChange={onChangeDescription} />
+
+      <CategoryField product={product} onChange={onChangeCategory} />
 
       <div className="grid grid-cols-2 gap-3">
         {archived ? (

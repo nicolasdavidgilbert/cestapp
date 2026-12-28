@@ -40,6 +40,15 @@ export function updateProductArchived(productId: string, archivedAt: string | nu
   return getSupabaseClient().from('products').update({ archived_at: archivedAt }).eq('id', productId).select('id')
 }
 
+/** Null goes back to the type worked out from the name. */
+export function updateProductCategory(productId: string, category: string | null) {
+  return getSupabaseClient().from('products').update({ category }).eq('id', productId).select('id')
+}
+
+export function fetchProductHabits() {
+  return getSupabaseClient().rpc('my_product_habits')
+}
+
 export function insertPriceHistory(productId: string, price: number, createdBy?: string) {
   return getSupabaseClient().from('price_history').insert([
     {
@@ -67,6 +76,7 @@ export function reconcileProducts(previous: ProductRecord[], incoming: ProductRe
       prevItem.title === nextItem.title &&
       prevItem.description === nextItem.description &&
       prevItem.current_price === nextItem.current_price &&
+      (prevItem.category ?? null) === (nextItem.category ?? null) &&
       (prevItem.archived_at ?? null) === (nextItem.archived_at ?? null) &&
       prevItem.updated_at === nextItem.updated_at
     ) {

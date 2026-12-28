@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from 'react'
+import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, Ref } from 'react'
 
 export type AppModalProps = {
   open: boolean
@@ -26,6 +26,7 @@ export type FloatingActionButtonProps = {
 }
 
 export type TextInputProps = InputHTMLAttributes<HTMLInputElement> & {
+  ref?: Ref<HTMLInputElement>
   inputSize?: 'normal' | 'compact'
 }
 

@@ -22,12 +22,13 @@ import { usePullToRefresh } from '@/src/hooks/usePullToRefresh'
 import { useUndoToast } from '@/src/hooks/useUndoToast'
 import { ProtectedPageLoader } from '@/src/components/atoms/AsyncPageState'
 import { useProtectedUser } from '@/src/hooks/useProtectedUser'
+import { useProductHabits } from '@/src/features/products/hooks/useProductHabits'
 import { useTimedValue } from '@/src/hooks/useTimedValue'
 import type { DashboardTab, DashboardTabDefinition, InviteExpiryOption, InviteLink, ListChangedRealtimePayload, ListItem, RealtimeEventPayload, ShareByEmailResult, ShoppingListShare } from '@/src/features/dashboard/types'
 import { getListChannel } from '@/src/features/dashboard/services/realtimeService'
 import { parseOptionalPrice } from '@/src/utils/productValues'
 import { CategoryHeading } from '@/src/components/atoms/CategoryHeading'
-import { categorizeProduct, countByCategory, sortByCategory } from '@/src/utils/productCategories'
+import { categoryOf, countByCategory, sortByCategory } from '@/src/utils/productCategories'
 import { firstRpcRow } from '@/src/utils/rpc'
 import { applyPendingOps, applyPriceToItems, applyPriceToProducts } from '@/src/features/offline/services/pendingOps'
 import { enqueueItemChange, localOpsSince } from '@/src/features/offline/services/syncEngine'
@@ -92,6 +93,8 @@ export default function ListDetailPage() {
   const [sharingEmail, setSharingEmail] = useState(false)
   const [productSearch, setProductSearch] = useState('')
   const [quickProductPrice, setQuickProductPrice] = useState('')
+  const habits = useProductHabits(user?.id)
+  const [openedAt] = useState(() => Date.now())
   const { value: successMessage, show: showSuccess } = useTimedValue('', 1800)
   const [inviteExpiry, setInviteExpiry] = useState<InviteExpiryOption>('7d')
   const [generatingInviteLink, setGeneratingInviteLink] = useState(false)
@@ -125,7 +128,11 @@ export default function ListDetailPage() {
   )
 
   const {
+    addEntries,
     addExistingProduct,
+    reduceProduct,
+    setChecked,
+    updateCategory,
     createProduct,
     removeCheckedItems,
     removeItem,
@@ -140,8 +147,6 @@ export default function ListDetailPage() {
     setItems,
     setProducts,
     setError,
-    setProductSearch,
-    setShowAddProduct,
     showSuccess,
   })
 
@@ -453,29 +458,42 @@ export default function ListDetailPage() {
 
   function createProductWithValues(titleInput: string, descriptionInput: string, priceInput: string) {
     const title = titleInput.trim()
-    if (!title) return
+    if (!title) return null
 
     const price = parseOptionalPrice(priceInput)
     if (price === undefined) {
-      setError('Introduce un precio válido.')
-      return
+      showSuccess('Ese precio no es válido')
+      return null
     }
-    if (!createProduct(title, descriptionInput.trim() || null, price)) return
-
-    setNewProduct({ title: '', description: '', price: '' })
-    setQuickProductPrice('')
-    setProductSearch('')
-    setShowAddProduct(false)
+    const productId = createProduct(title, descriptionInput.trim() || null, price)
+    if (productId) showSuccess(`${title} añadido`)
+    return productId
   }
 
-  function createAndAddProduct(e: React.FormEvent) {
-    e.preventDefault()
-    createProductWithValues(newProduct.title, newProduct.description, newProduct.price)
+  function addProduct(productId: string) {
+    const added = addExistingProduct(productId)
+    if (added) showSuccess(`${products.find((product) => product.id === productId)?.title ?? 'Producto'} añadido`)
+    return added
   }
 
-  function createMissingProduct(e: React.FormEvent) {
-    e.preventDefault()
-    createProductWithValues(productSearch, '', quickProductPrice)
+  function openAddProduct() {
+    // What was waiting for its undo is final now: a removed product can be added again.
+    undoToast.dismiss()
+    setShowAddProduct(true)
+  }
+
+  /** Everything in the cart goes back to be bought, for a list used again and again. */
+  function buyAgain() {
+    const bought = itemsRef.current.filter((item) => item.checked)
+    if (bought.length === 0 || !bought.every((item) => setChecked(item, false))) return
+    undoToast.show(bought.length === 1 ? '1 producto vuelve a la lista' : `${bought.length} productos vuelven a la lista`, {
+      onUndo: () => {
+        for (const { id } of bought) {
+          const current = itemsRef.current.find((item) => item.id === id)
+          if (current && !current.checked) setChecked(current, true)
+        }
+      },
+    })
   }
 
   function deleteList() {
@@ -545,7 +563,7 @@ export default function ListDetailPage() {
     progress,
     filteredProducts,
     suggestedProducts,
-  } = useListDerivedState({ items: visibleItems, products, productSearch })
+  } = useListDerivedState({ items: visibleItems, products, productSearch, habits, now: openedAt })
   // Look the item up live so realtime changes show in the open modal; if it is
   // removed meanwhile, the modal closes with it.
   const detailItem = itemDetail ? items.find((item) => item.id === itemDetail.itemId) ?? null : null
@@ -562,14 +580,14 @@ export default function ListDetailPage() {
     [listId, setError, setItems]
   )
   const pendingIds = useMemo(
-    () => (byCategory ? sortByCategory(uncheckedItems, (item) => item.product?.title) : uncheckedItems).map((item) => item.id),
+    () => (byCategory ? sortByCategory(uncheckedItems, (item) => item.product) : uncheckedItems).map((item) => item.id),
     [byCategory, uncheckedItems]
   )
-  const pendingCounts = useMemo(() => countByCategory(uncheckedItems.map((item) => item.product?.title)), [uncheckedItems])
+  const pendingCounts = useMemo(() => countByCategory(uncheckedItems.map((item) => item.product)), [uncheckedItems])
   const checkedIds = useMemo(() => checkedItems.map((item) => item.id), [checkedItems])
   const itemsById = useMemo(() => new Map(items.map((item) => [item.id, item])), [items])
   // Each section is reordered on its own; the saved order keeps "Por comprar" first.
-  const categoryIdOf = useCallback((id: string) => categorizeProduct(itemsById.get(id)?.product?.title).id, [itemsById])
+  const categoryIdOf = useCallback((id: string) => categoryOf(itemsById.get(id)?.product).id, [itemsById])
   const pendingSortable = useSortable({
     ids: pendingIds,
     onReorder: (orderedIds) => {
@@ -675,7 +693,7 @@ export default function ListDetailPage() {
               {activeTab === 'products' && (
                 <div className="hidden sm:block">
                   <button
-                    onClick={() => setShowAddProduct(true)}
+                    onClick={openAddProduct}
                     className="group relative flex w-full items-center justify-center overflow-hidden rounded-2xl bg-linear-to-br from-secondary to-secondary/80 px-4 py-3 text-xs font-bold uppercase tracking-widest text-secondary-foreground shadow-lg shadow-secondary/20 transition-all hover:scale-[1.01] active:scale-[0.98]"
                   >
                     <span className="absolute inset-0 bg-foreground/10 opacity-0 transition-opacity group-hover:opacity-100" />
@@ -739,7 +757,7 @@ export default function ListDetailPage() {
                 </div>
                 <div className="flex flex-col items-center gap-3">
                   <button
-                    onClick={() => setShowAddProduct(true)}
+                    onClick={openAddProduct}
                     className="group relative inline-flex items-center justify-center overflow-hidden rounded-2xl bg-linear-to-br from-secondary to-secondary/80 px-8 py-4 text-base font-bold text-secondary-foreground shadow-xl shadow-secondary/20 transition-all hover:scale-[1.02] active:scale-95"
                   >
                     <span className="absolute inset-0 bg-foreground/10 opacity-0 transition-opacity group-hover:opacity-100" />
@@ -750,7 +768,7 @@ export default function ListDetailPage() {
                       {suggestedProducts.map((product) => (
                         <button
                           key={product.id}
-                          onClick={() => addExistingProduct(product.id)}
+                          onClick={() => addProduct(product.id)}
                           className="rounded-full border border-border bg-muted/20 px-3 py-1.5 text-[10px] font-bold text-muted-foreground transition-all hover:bg-muted/40 hover:text-foreground"
                         >
                           {product.title}
@@ -787,7 +805,7 @@ export default function ListDetailPage() {
                       {pendingSortable.order.map((id, index) => {
                         const item = itemsById.get(id)
                         if (!item) return null
-                        const category = categorizeProduct(item.product?.title)
+                        const category = categoryOf(item.product)
                         const previousId = pendingSortable.order[index - 1]
                         const startsCategory = byCategory && (!previousId || categoryIdOf(previousId) !== category.id)
                         return (
@@ -828,16 +846,25 @@ export default function ListDetailPage() {
                   <div className="space-y-3">
                     <div className="flex items-center justify-between gap-3">
                       <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-primary/70 ml-1">En el carrito</p>
-                      <button
-                        type="button"
-                        onClick={() => removeCheckedItems()}
-                        className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-destructive/20 bg-destructive/10 px-3 text-[10px] font-bold uppercase tracking-widest text-destructive transition-all hover:bg-destructive hover:text-destructive-foreground disabled:cursor-wait disabled:opacity-50"
-                      >
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="h-3.5 w-3.5">
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
-                        </svg>
-                        Vaciar
-                      </button>
+                      <div className="flex shrink-0 gap-2">
+                        <button
+                          type="button"
+                          onClick={buyAgain}
+                          className="h-8 rounded-lg border border-border px-3 text-[11px] font-bold text-foreground transition-colors hover:bg-foreground/5"
+                        >
+                          Volver a comprar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => removeCheckedItems()}
+                          className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-destructive/20 bg-destructive/10 px-3 text-[10px] font-bold uppercase tracking-widest text-destructive transition-all hover:bg-destructive hover:text-destructive-foreground disabled:cursor-wait disabled:opacity-50"
+                        >
+                          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="h-3.5 w-3.5">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
+                          </svg>
+                          Vaciar
+                        </button>
+                      </div>
                     </div>
                     <div className="space-y-3">
                       {checkedSortable.order.map((id) => {
@@ -1083,30 +1110,36 @@ export default function ListDetailPage() {
       </div>
 
       <PullToRefreshIndicator {...pullToRefresh} />
-      <Toast message={successMessage} />
+      {!showAddProduct && <Toast message={successMessage} />}
       <UndoToast entryId={undoToast.entry?.id} message={undoToast.entry?.message} onUndo={undoToast.undo} />
 
       <FloatingActionButton
         visible={!showAddProduct}
         ariaLabel="Añadir producto"
-        onClick={() => setShowAddProduct(true)}
+        onClick={openAddProduct}
       />
 
       <AddProductModal
         open={showAddProduct}
         products={products}
         filteredProducts={filteredProducts}
-        items={items}
+        items={visibleItems}
+        habits={habits}
+        message={successMessage}
         productSearch={productSearch}
         setProductSearch={setProductSearch}
         quickProductPrice={quickProductPrice}
         setQuickProductPrice={setQuickProductPrice}
         newProduct={newProduct}
         setNewProduct={setNewProduct}
-        onClose={() => setShowAddProduct(false)}
-        onAddExistingProduct={(productId) => addExistingProduct(productId)}
-        onCreateMissingProduct={createMissingProduct}
-        onCreateAndAddProduct={createAndAddProduct}
+        onClose={() => {
+          setShowAddProduct(false)
+          setProductSearch('')
+        }}
+        onAdd={addProduct}
+        onReduce={reduceProduct}
+        onAddEntries={addEntries}
+        onCreate={createProductWithValues}
       />
 
       {detailItem && itemDetail && (
@@ -1117,6 +1150,7 @@ export default function ListDetailPage() {
           onClose={closeItemDetail}
           onChangePrice={updatePrice}
           onChangeDescription={products.some((product) => product.id === detailItem.product_id) ? updateDescription : undefined}
+          onChangeCategory={products.some((product) => product.id === detailItem.product_id) ? updateCategory : undefined}
           onRemove={(item) => {
             // First back into its row, then out as with a swipe.
             afterItemDetailRef.current = () => swipeRemoveItem(item)

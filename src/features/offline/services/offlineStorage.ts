@@ -2,6 +2,7 @@ import type { User } from '@/src/types/auth'
 import type { ProductRecord, ProductSummary } from '@/src/types/product'
 import { backUpOutbox, forgetSignedOut, isMarkedSignedOut, markSignedOut, readOutboxBackup, type StoredOutbox } from '@/src/features/offline/services/outboxBackup'
 import { LISTS_CACHE_LEGACY_KEY, LISTS_CACHE_PREFIX, PRODUCTS_CACHE_LEGACY_KEY, PRODUCTS_CACHE_PREFIX, readLocalCache, writeLocalCache } from '@/src/utils/localCache'
+import type { ProductHabit } from '@/src/features/products/services/habits'
 import type { DashboardList } from '@/src/features/dashboard/types'
 import type { ListSnapshot, PendingOp } from '@/src/features/offline/types'
 
@@ -14,6 +15,7 @@ const savedListsListeners = new Set<() => void>()
 
 const outboxKey = (userId: string) => `${PREFIX}${userId}:outbox`
 const productsKey = (userId: string) => `${PREFIX}${userId}:products`
+const habitsKey = (userId: string) => `${PREFIX}${userId}:habits`
 const listPrefix = (userId: string) => `${PREFIX}${userId}:list:`
 
 function read<T>(key: string): T | null {
@@ -122,6 +124,14 @@ export async function restoreOutbox(userId: string) {
 
 export function readProducts(userId: string) {
   return read<ProductSummary[]>(productsKey(userId))
+}
+
+export function readHabits(userId: string) {
+  return read<ProductHabit[]>(habitsKey(userId))
+}
+
+export function writeHabits(userId: string, habits: ProductHabit[]) {
+  write(habitsKey(userId), habits)
 }
 
 /** Description of one of the user's own products; undefined if it is not on the device. */

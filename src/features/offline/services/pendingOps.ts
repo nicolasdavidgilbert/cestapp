@@ -13,6 +13,20 @@ export function applyPriceToProducts<T extends ProductSummary>(products: T[], pr
   return products.map((product) => (product.id === productId ? { ...product, current_price: price } : product))
 }
 
+/** The type of a product, in every item that has it. */
+export function applyCategoryToItems(items: ListItem[], productId: string, category: string | null): ListItem[] {
+  return items.map((item) => (item.product_id === productId && item.product ? { ...item, product: { ...item.product, category } } : item))
+}
+
+export function applyCategoryToProducts<T extends ProductSummary>(products: T[], productId: string, category: string | null): T[] {
+  return products.map((product) => (product.id === productId ? { ...product, category } : product))
+}
+
+/** Kept although the list or the item it was changed from goes away. */
+export function isProductEdit(op: PendingOp) {
+  return op.type === 'price' || op.type === 'product-details' || op.type === 'product-category'
+}
+
 /** The same as `applyPendingOps` for the catalogue: new products, their details and prices. Safe to repeat. */
 export function applyPendingProducts<T extends ProductSummary>(products: T[], ops: PendingOp[]): T[] {
   return ops.reduce((next, op) => {
@@ -28,6 +42,7 @@ export function applyPendingProducts<T extends ProductSummary>(products: T[], op
     if (op.type === 'product-archived') {
       return next.map((product) => (product.id === op.productId ? { ...product, archived_at: op.archived ? op.at : null } : product))
     }
+    if (op.type === 'product-category') return applyCategoryToProducts(next, op.productId, op.category)
     if (op.type !== 'product' || next.some((product) => product.id === op.productId)) return next
     // A full record, so it is valid for the catalogue and for the shorter summaries.
     return [op.product as ProductSummary as T, ...next]
@@ -69,6 +84,7 @@ const SEND_STEP: Record<PendingOp['type'], number> = {
   remove: 3,
   'product-details': 4,
   'product-archived': 4,
+  'product-category': 4,
   rename: 4,
   theme: 4,
   order: 5,
@@ -152,6 +168,9 @@ export function applyPendingOps(items: ListItem[], ops: PendingOp[]): ListItem[]
       case 'product-details':
         next = next.map((item) => (item.product_id === op.productId && item.product ? { ...item, product: { ...item.product, title: op.title, description: op.description } } : item))
         break
+      case 'product-category':
+        next = applyCategoryToItems(next, op.productId, op.category)
+        break
       case 'order': {
         const positions = new Map(op.orderedIds.map((id, index) => [aliases.get(id) ?? id, index]))
         next = next.map((item) => (positions.has(item.id) ? { ...item, position: positions.get(item.id) } : item))
@@ -177,7 +196,7 @@ export function mergePendingOp(queue: PendingOp[], change: NewPendingOp, sending
   if (change.type === 'delete-list') {
     const neverSent = queue.some((queued) => queued.type === 'list' && queued.listId === change.listId && queued.attempts === 0 && queued.id !== sendingId)
     // Whatever was waiting for this list no longer matters, except its products, their details and prices.
-    const rest = queue.filter((queued) => queued.listId !== change.listId || queued.type === 'price' || queued.type === 'product-details' || queued.id === sendingId)
+    const rest = queue.filter((queued) => queued.listId !== change.listId || isProductEdit(queued) || queued.id === sendingId)
     return neverSent ? rest : [...rest, op]
   }
 

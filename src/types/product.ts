@@ -6,6 +6,8 @@ export type ProductSummary = {
   description?: string | null
   /** Only of the user's own products: when they put it away. */
   archived_at?: string | null
+  /** Its type, chosen by hand; without one it is worked out from the name. */
+  category?: string | null
 }
 
 export type ProductRecord = ProductSummary & {

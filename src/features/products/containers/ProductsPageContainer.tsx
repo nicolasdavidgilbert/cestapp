@@ -28,7 +28,7 @@ import { enqueueItemChange, localOpsSince, subscribeToSyncReload } from '@/src/f
 import { useProductsDerivedState } from '@/src/features/products/hooks/useProductsDerivedState'
 import { useCachedCollection } from '@/src/hooks/useCachedCollection'
 import { CategoryHeading } from '@/src/components/atoms/CategoryHeading'
-import { categorizeProduct, countByCategory } from '@/src/utils/productCategories'
+import { categoryOf, countByCategory } from '@/src/utils/productCategories'
 import { PRODUCTS_CACHE_LEGACY_KEY, PRODUCTS_CACHE_PREFIX } from '@/src/utils/localCache'
 import { useProtectedUser } from '@/src/hooks/useProtectedUser'
 import { createProductRecord, parseOptionalPrice, parseRequiredPrice, parseShoppingPrice } from '@/src/utils/productValues'
@@ -154,7 +154,7 @@ export default function ProductsPage() {
   }, [allSent, loadHistory, selectedProductId])
 
   /** Saves a change of a product on the device and shows it at once. */
-  function saveProductChange(product: ProductRecord, change: Extract<ItemChange, { type: 'product-details' | 'price' }>) {
+  function saveProductChange(product: ProductRecord, change: Extract<ItemChange, { type: 'product-details' | 'price' | 'product-category' }>) {
     setError('')
     if (!enqueueItemChange({ ...change, listId: '', itemId: product.id, productId: product.id })) {
       setError('No se pudo guardar el cambio: no queda espacio en este dispositivo.')
@@ -334,7 +334,7 @@ export default function ProductsPage() {
   // With none left archived there is nothing to go back from.
   const showArchived = archivedView && products.some((product) => product.archived_at)
   const { filteredProducts, archivedCount } = useProductsDerivedState({ products, search, sort, showArchived })
-  const categoryCounts = useMemo(() => countByCategory(filteredProducts.map((product) => product.title)), [filteredProducts])
+  const categoryCounts = useMemo(() => countByCategory(filteredProducts), [filteredProducts])
   const allArchived = !showArchived && archivedCount > 0 && archivedCount === products.length
 
   const detailProduct = detail && products.find((product) => product.id === detail.productId)
@@ -408,8 +408,8 @@ export default function ProductsPage() {
           ) : (
             <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {filteredProducts.map((product, index) => {
-                const category = categorizeProduct(product.title)
-                const startsCategory = sort === 'category' && (index === 0 || categorizeProduct(filteredProducts[index - 1].title).id !== category.id)
+                const category = categoryOf(product)
+                const startsCategory = sort === 'category' && (index === 0 || categoryOf(filteredProducts[index - 1]).id !== category.id)
                 return (
                   <Fragment key={product.id}>
                     {startsCategory && (
@@ -485,6 +485,7 @@ export default function ProductsPage() {
             if (price !== detailProduct.current_price) saveProductChange(detailProduct, { type: 'price', price })
           }}
           onChangeDescription={(description) => saveProductChange(detailProduct, { type: 'product-details', title: detailProduct.title, description })}
+          onChangeCategory={(category) => saveProductChange(detailProduct, { type: 'product-category', category })}
           onAddToList={() => leaveDetail(() => openAddToList(detailProduct))}
           onEdit={() => leaveDetail(() => openProductEditor(detailProduct))}
           onArchive={() => leaveDetail(() => archiveProduct(detailProduct))}

@@ -3,9 +3,10 @@
 import { useMemo } from 'react'
 import type { ListDerivedState, ListDerivedStateInput } from '@/src/features/dashboard/types'
 import { matchesSearch } from '@/src/utils/searchText'
+import { sortByHabit } from '@/src/features/products/services/habits'
 import { compareListItems } from '@/src/features/dashboard/services/listsService'
 
-export function useListDerivedState({ items, products, productSearch }: ListDerivedStateInput): ListDerivedState {
+export function useListDerivedState({ items, products, productSearch, habits, now }: ListDerivedStateInput): ListDerivedState {
   return useMemo(() => {
     const orderedItems = [...items].sort(compareListItems)
     const uncheckedItems = orderedItems.filter((item) => !item.checked)
@@ -19,9 +20,11 @@ export function useListDerivedState({ items, products, productSearch }: ListDeri
     const progress = total > 0 ? (checkedTotal / total) * 100 : 0
     const productsInUse = products.filter((product) => !product.archived_at)
     const filteredProducts = productsInUse.filter((product) => matchesSearch(productSearch, product.title))
-    const suggestedProducts = productsInUse
-      .filter((product) => !items.some((item) => item.product_id === product.id))
-      .slice(0, 3)
+    const suggestedProducts = sortByHabit(
+      productsInUse.filter((product) => !items.some((item) => item.product_id === product.id)),
+      habits,
+      now
+    ).slice(0, 6)
 
     return {
       uncheckedItems,
@@ -33,5 +36,5 @@ export function useListDerivedState({ items, products, productSearch }: ListDeri
       filteredProducts,
       suggestedProducts,
     }
-  }, [items, productSearch, products])
+  }, [habits, items, now, productSearch, products])
 }

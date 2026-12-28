@@ -104,7 +104,8 @@ const MAX_PHRASE_WORDS = 3
 /** Shorter words are too alike to guess at a typo ("pera", "pesa"). */
 const MIN_TYPO_LENGTH = 6
 
-function wordsOf(text: string) {
+/** The words that matter in a name, normalised. */
+export function wordsOf(text: string) {
   return normalizeText(text).split(/[^a-z0-9&]+/).filter((word) => word && !LINK_WORDS.has(word))
 }
 
@@ -133,6 +134,20 @@ function findPhrase(words: string[]): ProductCategory | undefined {
     if (category) return category
   }
   return undefined
+}
+
+/** Whether two names are the same product but for accents, plurals and words like "de". */
+export function isSameName(a: string, b: string) {
+  const wordsA = wordsOf(a)
+  const wordsB = wordsOf(b)
+  return (
+    wordsA.length > 0 &&
+    wordsA.length === wordsB.length &&
+    wordsA.every((word, index) => {
+      const forms = singulars(word)
+      return singulars(wordsB[index]).some((form) => forms.includes(form))
+    })
+  )
 }
 
 /** Whether one letter added, missing, changed or swapped with the next one tells them apart. */
@@ -178,14 +193,14 @@ function classify(title: string): ProductCategory {
 }
 
 /** Groups by section, keeping the order they come in within each one. */
-export function sortByCategory<T>(items: T[], titleOf: (item: T) => string | null | undefined): T[] {
-  return [...items].sort((a, b) => categorizeProduct(titleOf(a)).order - categorizeProduct(titleOf(b)).order)
+export function sortByCategory<T>(items: T[], productOf: (item: T) => Categorized | null | undefined): T[] {
+  return [...items].sort((a, b) => categoryOf(productOf(a)).order - categoryOf(productOf(b)).order)
 }
 
-export function countByCategory(titles: (string | null | undefined)[]) {
+export function countByCategory(products: (Categorized | null | undefined)[]) {
   const counts = new Map<ProductCategoryId, number>()
-  for (const title of titles) {
-    const { id } = categorizeProduct(title)
+  for (const product of products) {
+    const { id } = categoryOf(product)
     counts.set(id, (counts.get(id) ?? 0) + 1)
   }
   return counts
@@ -202,4 +217,14 @@ export function categorizeProduct(title: string | null | undefined): ProductCate
     cache.set(title, category)
   }
   return category
+}
+
+/** Every section, for choosing one by hand. */
+export const PRODUCT_CATEGORIES: ProductCategory[] = [...CATEGORIES, OTHER]
+
+type Categorized = { title: string; category?: string | null }
+
+/** The section chosen by hand or, without one, the one worked out from the name. */
+export function categoryOf(product: Categorized | null | undefined): ProductCategory {
+  return PRODUCT_CATEGORIES.find((category) => category.id === product?.category) ?? categorizeProduct(product?.title)
 }

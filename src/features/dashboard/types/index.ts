@@ -1,6 +1,7 @@
 import type { Dispatch, FormEvent, ReactNode, SetStateAction } from 'react'
 import type { NewProductDraft, ProductSummary } from '@/src/types/product'
 import type { RealtimePayload } from '@/src/types/realtime'
+import type { ProductHabits } from '@/src/features/products/services/habits'
 import type { DragPointer } from '@/src/hooks/useSortable'
 
 export type { NewProductDraft, ProductSummary } from '@/src/types/product'
@@ -41,6 +42,7 @@ export type RealtimeProduct = {
   id: string
   title: string
   current_price: number | null
+  category?: string | null
 }
 
 export type RealtimeListItem = {
@@ -99,11 +101,16 @@ export type ProfileFields = {
   avatar_url: string
 }
 
+/** Something written by hand: a product of the catalogue, or null to create it. */
+export type ShoppingEntryChoice = { title: string; quantity: number; productId: string | null }
+
 export type AddProductModalProps = {
-  open: boolean
   products: ProductSummary[]
   filteredProducts: ProductSummary[]
   items: ListItem[]
+  habits: ProductHabits
+  /** What just happened. */
+  message: string
   productSearch: string
   setProductSearch: (value: string) => void
   quickProductPrice: string
@@ -111,9 +118,14 @@ export type AddProductModalProps = {
   newProduct: NewProductDraft
   setNewProduct: Dispatch<SetStateAction<NewProductDraft>>
   onClose: () => void
-  onAddExistingProduct: (productId: string) => void
-  onCreateMissingProduct: (event: FormEvent) => void
-  onCreateAndAddProduct: (event: FormEvent) => void
+  /** One more. False if it could not be saved. */
+  onAdd: (productId: string) => boolean
+  /** One less; the last one leaves the list. */
+  onReduce: (productId: string) => void
+  /** The products that were added. */
+  onAddEntries: (entries: ShoppingEntryChoice[]) => string[]
+  /** The new product, or null if it could not be created. */
+  onCreate: (title: string, description: string, price: string) => string | null
 }
 
 export type ListItemRowProps = {
@@ -157,6 +169,8 @@ export type ListItemDetailModalProps = {
   onChangePrice?: (item: ListItem, price: number) => void
   /** Makes the description editable: only for the user's own products. */
   onChangeDescription?: (item: ListItem, description: string | null) => void
+  /** Makes the type editable: only for the user's own products. */
+  onChangeCategory?: (item: ListItem, category: string | null) => void
   /** Shows the button to take the item out of the list. */
   onRemove?: (item: ListItem) => void
   /** Close with the usual animation, following the row if it moves. */
@@ -220,6 +234,8 @@ export type ListDerivedStateInput = {
   items: ListItem[]
   products: ProductSummary[]
   productSearch: string
+  habits: ProductHabits
+  now: number
 }
 
 export type ListDerivedState = {

@@ -63,6 +63,11 @@ const purposeRows = [
     'Ejecución del contrato (art. 6.1.b RGPD)',
   ],
   [
+    'Sugerirte los productos que sueles comprar y cuándo te toca reponerlos',
+    'Registro de actividad: qué productos tuyos se marcan como comprados y cuándo',
+    'Ejecución del contrato (art. 6.1.b RGPD)',
+  ],
+  [
     'Compartir listas con otras personas e invitarlas mediante enlace',
     'Nombre, correo y foto de perfil, listas compartidas',
     'Ejecución del contrato (art. 6.1.b RGPD)',
@@ -179,7 +184,8 @@ const sections: LegalSectionEntry[] = [
           </li>
           <li>
             <strong>Registro de actividad:</strong> qué cambios se hacen en las listas y productos (por
-            ejemplo, quién añadió un producto y cuándo), para mostrar el historial y resolver incidencias.
+            ejemplo, quién añadió un producto y cuándo), para mostrar el historial,
+            sugerirte los productos que sueles comprar y resolver incidencias.
           </li>
           <li>
             <strong>Datos técnicos:</strong> dirección IP, tipo de navegador o dispositivo y fecha de cada

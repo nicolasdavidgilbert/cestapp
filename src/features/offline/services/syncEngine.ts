@@ -2,12 +2,12 @@ import { getCurrentAccessToken, getSupabaseClient } from '@/src/services/supabas
 import type { ThemePreference } from '@/src/types/auth'
 import type { ListItem } from '@/src/features/dashboard/types'
 import { deleteShoppingList, fetchListShareMembers, reorderListItems, setProductPrice, updateShoppingListName } from '@/src/features/dashboard/services/listDetailService'
-import { insertProduct, insertStartingPrice, updateProductArchived, updateProductDetails } from '@/src/features/products/services/productsService'
+import { insertProduct, insertStartingPrice, updateProductArchived, updateProductCategory, updateProductDetails } from '@/src/features/products/services/productsService'
 import { insertList, insertListItems, reorderUserLists } from '@/src/features/dashboard/services/listsService'
 import { getListChannel, publishRealtimeEvent, publishUserListsChanged } from '@/src/features/dashboard/services/realtimeService'
 import type { NewPendingOp, PendingOp } from '@/src/features/offline/types'
 import { isOfflineError, isReachable, subscribeToConnectivity } from '@/src/features/offline/services/connectivity'
-import { applyPendingLists, applyPendingOps, applyPendingProducts, countPendingChanges, mergePendingOp, nextPendingOp } from '@/src/features/offline/services/pendingOps'
+import { applyPendingLists, applyPendingOps, applyPendingProducts, countPendingChanges, isProductEdit, mergePendingOp, nextPendingOp } from '@/src/features/offline/services/pendingOps'
 import { readListSnapshot, readOutbox, removeListSnapshot, restoreOutbox, savedListIds, updateSavedLists, updateSavedProducts, writeListSnapshot, writeOutbox } from '@/src/features/offline/services/offlineStorage'
 
 export type SyncStatus = {
@@ -151,7 +151,7 @@ export function isListUnsent(listId: string) {
 
 /** Seen in every list that has the product, and in the catalogue. */
 function isOfProduct(op: PendingOp) {
-  return op.type === 'product' || op.type === 'product-details' || op.type === 'product-archived' || op.type === 'price'
+  return op.type === 'product' || op.type === 'product-archived' || isProductEdit(op)
 }
 
 /** The theme chosen on this device that the account may not have yet. */
@@ -171,6 +171,7 @@ function refusedNotice(op: PendingOp) {
   if (op.type === 'list') return `No se pudo crear la lista «${op.list.name}».`
   if (op.type === 'delete-list') return 'No se pudo eliminar la lista.'
   if (op.type === 'product-archived') return op.archived ? 'No se pudo archivar el producto.' : 'No se pudo recuperar el producto.'
+  if (op.type === 'product-category') return 'No se pudo guardar el tipo del producto.'
   if (op.type === 'theme') return 'No se pudo guardar el tema en tu cuenta.'
   return 'Un cambio no se pudo guardar: ya no tienes acceso a la lista o el producto no existe.'
 }
@@ -223,6 +224,12 @@ async function sendOp(op: PendingOp): Promise<SendResult> {
 
   if (op.type === 'product-archived') {
     const { data, error, status: httpStatus } = await updateProductArchived(op.productId, op.archived ? op.at : null).abortSignal(signal)
+    if (error) return classifyError(error, httpStatus)
+    return data.length > 0 ? { kind: 'done' } : { kind: 'gone' }
+  }
+
+  if (op.type === 'product-category') {
+    const { data, error, status: httpStatus } = await updateProductCategory(op.productId, op.category).abortSignal(signal)
     if (error) return classifyError(error, httpStatus)
     return data.length > 0 ? { kind: 'done' } : { kind: 'gone' }
   }
@@ -300,6 +307,7 @@ function describeOp(op: PendingOp, item?: ListItem) {
       return { action: 'items_reordered', ordered_item_ids: op.orderedIds }
     // Changed from the list; from the catalogue there is no list to tell.
     case 'product-details':
+    case 'product-category':
       return { action: 'product_details' }
     // A product is only the user's until it is added to a list, and so is a new list until it is shared.
     case 'product':
@@ -342,7 +350,7 @@ function publishOp(op: PendingOp, senderId: string, { item, memberIds }: { item?
 function saveOnDevice(owner: string, ops: PendingOp[]) {
   if (ops.some(isOfProduct)) updateSavedProducts(owner, (products) => applyPendingProducts(products, ops))
   if (ops.some((op) => op.type in DASHBOARD_ACTIONS || op.type === 'lists-order')) updateSavedLists(owner, (lists) => applyPendingLists(lists, ops))
-  const listIds = ops.some((op) => op.type === 'price' || op.type === 'product-details') ? savedListIds(owner) : new Set(ops.map((op) => op.listId).filter(Boolean))
+  const listIds = ops.some(isProductEdit) ? savedListIds(owner) : new Set(ops.map((op) => op.listId).filter(Boolean))
   for (const listId of listIds) {
     const created = ops.find((op) => op.type === 'list' && op.listId === listId)
     const snapshot = readListSnapshot(owner, listId) ?? (created?.type === 'list' ? { list: created.list, items: [] } : null)
@@ -404,7 +412,7 @@ async function sendQueue(owner: string) {
     // Nothing else of a product that could not be created can work.
     if (result.kind === 'refused' && op.type === 'product') queue = queue.filter((queued) => queued.productId !== op.productId)
     if (result.kind === 'refused' && op.type === 'list') {
-      queue = queue.filter((queued) => queued.listId !== op.listId || queued.type === 'price' || queued.type === 'product-details')
+      queue = queue.filter((queued) => queued.listId !== op.listId || isProductEdit(queued))
       removeListSnapshot(owner, op.listId)
     }
     writeOutbox(owner, queue)
