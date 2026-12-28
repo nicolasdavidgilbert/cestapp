@@ -26,7 +26,7 @@ export function AddProductModal({ open, ...props }: AddProductModalProps & { ope
       onClose={props.onClose}
       panelClassName="w-full max-w-2xl h-full sm:h-auto sm:max-h-[90vh] flex flex-col rounded-none sm:rounded-[2.5rem] overflow-hidden"
     >
-      <ModalHeader title="Añadir productos" subtitle="Mantén pulsado para elegir varios" onClose={props.onClose} closeButtonClassName="h-12 w-12 rounded-2xl" />
+      <ModalHeader title="Añadir productos" subtitle="Toca uno, o mantén pulsado para varios" onClose={props.onClose} closeButtonClassName="h-12 w-12 rounded-2xl" />
       <AddProductContent {...props} />
     </AppModal>
   )
@@ -47,21 +47,17 @@ function AddProductContent({
   setNewProduct,
   onClose,
   onAdd,
-  onReduce,
   onAddEntries,
   onCreate,
 }: AddProductModalProps) {
   const [now] = useState(() => Date.now())
   const [inListAtOpen] = useState(() => new Set(items.map((item) => item.product_id)))
-  /** Added by searching or typing: shown at the top, to change how many. */
-  const [recentIds, setRecentIds] = useState<string[]>([])
   /** Marked to add together, also across searches. While there are any, a tap marks. */
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const bodyRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
   const itemByProduct = useMemo(() => new Map(items.map((item) => [item.product_id, item])), [items])
-  const productById = useMemo(() => new Map(products.map((product) => [product.id, product])), [products])
   const inUse = useMemo(() => products.filter((product) => !product.archived_at), [products])
 
   const { due, usual, groups } = useMemo(() => {
@@ -93,26 +89,24 @@ function AddProductContent({
   const searchedProduct = findByTitle(products, productSearch)
   const repeatedProduct = findByTitle(products, newProduct.title)
 
-  const finishAdding = (productIds: string[]) => {
-    if (productIds.length === 0) return
-    setRecentIds((current) => [...productIds, ...current.filter((id) => !productIds.includes(id))])
+  /** Something was added: that is all, unless there are products marked to add too. */
+  const finishAdding = () => {
+    if (selectedIds.length === 0) {
+      onClose()
+      return
+    }
     setProductSearch('')
     setQuickProductPrice('')
     bodyRef.current?.scrollTo({ top: 0 })
   }
 
-  const addFromSearch = (productId: string) => {
-    if (!onAdd(productId)) return
-    finishAdding([productId])
-    inputRef.current?.focus()
+  const addProduct = (productId: string) => {
+    if (onAdd(productId)) finishAdding()
   }
 
   const createFromSearch = (event: FormEvent) => {
     event.preventDefault()
-    const id = onCreate(productSearch, '', quickProductPrice)
-    if (!id) return
-    finishAdding([id])
-    inputRef.current?.focus()
+    if (onCreate(productSearch, '', quickProductPrice)) finishAdding()
   }
 
   const selection = (productId: string) => ({
@@ -123,16 +117,15 @@ function AddProductContent({
   })
 
   const addSelected = () => {
-    finishAdding(onAddEntries(selectedIds.map((productId) => ({ productId, title: '', quantity: 1 }))))
-    setSelectedIds([])
+    onAddEntries(selectedIds.map((productId) => ({ productId, title: '', quantity: 1 })))
+    onClose()
   }
 
   const createFromForm = (event: FormEvent) => {
     event.preventDefault()
-    const id = onCreate(newProduct.title, newProduct.description, newProduct.price)
-    if (!id) return
+    if (!onCreate(newProduct.title, newProduct.description, newProduct.price)) return
     setNewProduct({ title: '', description: '', price: '' })
-    finishAdding([id])
+    finishAdding()
   }
 
   // The field has one line: without this, a pasted list would lose its line breaks.
@@ -150,13 +143,10 @@ function AddProductContent({
       product={product}
       item={itemByProduct.get(product.id)}
       hint={hint}
-      onAdd={() => onAdd(product.id)}
-      onReduce={() => onReduce(product.id)}
+      onAdd={() => addProduct(product.id)}
       {...selection(product.id)}
     />
   )
-  const recent = recentIds.flatMap((id) => (itemByProduct.has(id) ? (productById.get(id) ?? []) : []))
-  const pendingCount = items.filter((item) => !item.checked).length
 
   return (
     <>
@@ -200,16 +190,17 @@ function AddProductContent({
                 key={product.id}
                 product={product}
                 item={itemByProduct.get(product.id)}
-                onAdd={() => addFromSearch(product.id)}
-                onReduce={() => onReduce(product.id)}
+                onAdd={() => addProduct(product.id)}
                 {...selection(product.id)}
               />
             ))}
           </div>
         ) : writingSeveral ? (
-          <ShoppingTextPreview entries={entries} products={products} habits={habits} now={now} onAdd={(chosen) => finishAdding(onAddEntries(chosen))} />
+          <ShoppingTextPreview entries={entries} products={products} habits={habits} now={now} onAdd={(chosen) => {
+              if (onAddEntries(chosen).length > 0) finishAdding()
+            }} />
         ) : searchedProduct ? (
-          <ExistingProductNotice product={searchedProduct} actionLabel="Añadir" onAction={() => addFromSearch(searchedProduct.id)} />
+          <ExistingProductNotice product={searchedProduct} actionLabel="Añadir" onAction={() => addProduct(searchedProduct.id)} />
         ) : searching ? (
           <form onSubmit={createFromSearch} className="rounded-2xl border border-border bg-muted/20 p-4">
             <div className="flex flex-col gap-3 sm:flex-row">
@@ -233,7 +224,6 @@ function AddProductContent({
           </form>
         ) : (
           <>
-            {recent.length > 0 && <ProductGroup title="Añadidos ahora">{recent.map((product) => row(product))}</ProductGroup>}
             {due.length > 0 && (
               <ProductGroup title="Puede que te falte">
                 {due.map((product) => row(product, describeFrequency(habits.get(product.id)!)))}
@@ -273,7 +263,7 @@ function AddProductContent({
                     actionLabel="Añadir"
                     onAction={() => {
                       setNewProduct({ title: '', description: '', price: '' })
-                      addFromSearch(repeatedProduct.id)
+                      addProduct(repeatedProduct.id)
                     }}
                   />
                 )}
@@ -286,27 +276,22 @@ function AddProductContent({
         )}
       </div>
 
-      <div className="flex items-center justify-between gap-4 border-t border-border px-5 py-3 sm:px-8">
-        {selectedIds.length > 0 ? (
-          <>
-            <button type="button" onClick={() => setSelectedIds([])} className="h-12 shrink-0 rounded-2xl px-4 text-sm font-bold text-muted-foreground transition-colors hover:text-foreground">
-              Cancelar
-            </button>
-            <button type="button" onClick={addSelected} className="h-12 min-w-0 flex-1 truncate rounded-2xl bg-secondary px-6 text-sm font-bold text-secondary-foreground transition-transform active:scale-95">
-              {selectedIds.length === 1 ? 'Añadir 1 elegido' : `Añadir ${selectedIds.length} elegidos`}
-            </button>
-          </>
-        ) : (
-          <>
-            <p role="status" className="min-w-0 truncate text-xs font-medium text-muted-foreground">
-              {message || (pendingCount === 1 ? '1 producto por comprar' : `${pendingCount} productos por comprar`)}
-            </p>
-            <button type="button" onClick={onClose} className="h-12 shrink-0 rounded-2xl bg-secondary px-8 text-sm font-bold text-secondary-foreground transition-transform active:scale-95">
-              Listo
-            </button>
-          </>
-        )}
-      </div>
+      {(selectedIds.length > 0 || message) && (
+        <div className="flex items-center gap-4 border-t border-border px-5 py-3 sm:px-8">
+          {selectedIds.length > 0 ? (
+            <>
+              <button type="button" onClick={() => setSelectedIds([])} className="h-12 shrink-0 rounded-2xl px-4 text-sm font-bold text-muted-foreground transition-colors hover:text-foreground">
+                Cancelar
+              </button>
+              <button type="button" onClick={addSelected} className="h-12 min-w-0 flex-1 truncate rounded-2xl bg-secondary px-6 text-sm font-bold text-secondary-foreground transition-transform active:scale-95">
+                Listo ({selectedIds.length})
+              </button>
+            </>
+          ) : (
+            <p role="status" className="py-2 text-xs font-bold text-foreground">{message}</p>
+          )}
+        </div>
+      )}
     </>
   )
 }

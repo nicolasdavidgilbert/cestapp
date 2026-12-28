@@ -71,13 +71,6 @@ export function useListItemMutations({
     return addNewItem({ id: known.id, title: known.title, current_price: known.current_price, category: known.category }, quantity)
   }
 
-  function reduceProduct(productId: string) {
-    const item = items.find((candidate) => candidate.product_id === productId)
-    if (!item) return
-    if (item.quantity > 1) setQuantity(item, item.quantity - 1)
-    else deleteItem(item)
-  }
-
   /** Several at once. Returns the products that were added. */
   function addEntries(entries: ShoppingEntryChoice[]) {
     const added = entries.flatMap(({ title, quantity, productId }) => {
@@ -192,7 +185,6 @@ export function useListItemMutations({
   return {
     addEntries,
     addExistingProduct,
-    reduceProduct,
     setChecked,
     updateCategory,
     createProduct,

@@ -130,7 +130,6 @@ export default function ListDetailPage() {
   const {
     addEntries,
     addExistingProduct,
-    reduceProduct,
     setChecked,
     updateCategory,
     createProduct,
@@ -1137,7 +1136,6 @@ export default function ListDetailPage() {
           setProductSearch('')
         }}
         onAdd={addProduct}
-        onReduce={reduceProduct}
         onAddEntries={addEntries}
         onCreate={createProductWithValues}
       />

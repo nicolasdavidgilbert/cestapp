@@ -118,10 +118,8 @@ export type AddProductModalProps = {
   newProduct: NewProductDraft
   setNewProduct: Dispatch<SetStateAction<NewProductDraft>>
   onClose: () => void
-  /** One more. False if it could not be saved. */
+  /** False if it could not be saved. */
   onAdd: (productId: string) => boolean
-  /** One less; the last one leaves the list. */
-  onReduce: (productId: string) => void
   /** The products that were added. */
   onAddEntries: (entries: ShoppingEntryChoice[]) => string[]
   /** The new product, or null if it could not be created. */
